@@ -1,0 +1,25 @@
+Bộ cấu hình GitLab + GitLab Runner trên Mac mini, chỉ truy cập LAN.
+Đây là GitLab đã dựng trong cuộc trò chuyện, không phải GitHub.
+
+Địa chỉ: http://192.168.11.23:8080
+Đăng nhập: root; mật khẩu ban đầu trong .secrets/root_password.
+Hướng dẫn: HUONG-DAN.txt
+Kết quả kiểm tra: kiem-tra.json
+Pipeline mẫu: pipeline-example.yml
+Backup ban đầu: backups/20261212-075601/
+
+Nguồn sao chép:
+/Users/finbertmds/Documents/Codex/2026-12-12/du/outputs/gitlab
+
+Đã sao chép đầy đủ cấu hình, mật khẩu và bản backup. Dữ liệu đang chạy
+vẫn ở Docker named volumes của project macmini-gitlab. Thao tác sao chép
+không khởi động lại hay thay đổi dịch vụ.
+
+.env.example chứa thông số image và IP để lưu trong Git.
+.env, .secrets/ và backups/ được .gitignore loại trừ vì có thông tin riêng.
+Không dùng git add -f cho các mục này. Chưa commit hoặc push thư mục này.
+
+Vận hành từ thư mục này:
+  docker compose ps
+  docker compose up -d
+  ./backup.sh

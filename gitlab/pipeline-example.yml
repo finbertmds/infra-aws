@@ -1,0 +1,17 @@
+stages: [test, build]
+default:
+  image: alpine:3.22
+  tags: [macmini, arm64, docker]
+test:
+  stage: test
+  script:
+    - uname -m
+    - test -f README.md
+build:
+  stage: build
+  script:
+    - mkdir -p dist
+    - echo "Built by Mac mini pipeline $CI_PIPELINE_ID" > dist/build.txt
+  artifacts:
+    paths: [dist/]
+    expire_in: 7 days

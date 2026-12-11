@@ -1,0 +1,62 @@
+name: macmini-gitlab
+services:
+  gitlab:
+    image: ${GITLAB_IMAGE:?Set GITLAB_IMAGE in .env}
+    hostname: gitlab
+    restart: unless-stopped
+    shm_size: 256m
+    mem_limit: 6g
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://${LAN_IP}:8080'
+        nginx['listen_port'] = 80
+        gitlab_rails['gitlab_shell_ssh_port'] = 2222
+        gitlab_rails['initial_root_password'] = File.read('/run/secrets/root_password').strip
+        gitlab_rails['time_zone'] = 'Asia/Tokyo'
+        gitlab_rails['gitlab_signup_enabled'] = false
+        letsencrypt['enable'] = false
+        puma['worker_processes'] = 0
+        sidekiq['concurrency'] = 10
+        prometheus_monitoring['enable'] = false
+        registry['enable'] = false
+    ports:
+      - '${LAN_IP}:8080:80'
+      - '${LAN_IP}:2222:22'
+    volumes:
+      - gitlab-config:/etc/gitlab
+      - gitlab-logs:/var/log/gitlab
+      - gitlab-data:/var/opt/gitlab
+    secrets:
+      - root_password
+    networks:
+      - ci
+    logging:
+      driver: local
+      options:
+        max-size: 20m
+        max-file: '3'
+  runner:
+    image: ${RUNNER_IMAGE:?Set RUNNER_IMAGE in .env}
+    restart: unless-stopped
+    mem_limit: 256m
+    volumes:
+      - runner-config:/etc/gitlab-runner
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - ci
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: '3'
+volumes:
+  gitlab-config:
+  gitlab-logs:
+  gitlab-data:
+  runner-config:
+networks:
+  ci:
+    name: macmini-gitlab-ci
+secrets:
+  root_password:
+    file: ./.secrets/root_password

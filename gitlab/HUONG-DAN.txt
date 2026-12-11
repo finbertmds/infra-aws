@@ -1,0 +1,72 @@
+GITLAB TRÊN MAC MINI — LAN
+
+Web: http://192.168.11.23:8080
+Tài khoản: root
+Mật khẩu ban đầu: file .secrets/root_password cạnh compose.yaml.
+Đổi mật khẩu sau khi đăng nhập. Không chia sẻ file .secrets hoặc bản backup.
+
+GitLab CE 19.6.3; GitLab Runner 19.6.2, Linux ARM64.
+Image được cố định bằng SHA256 trong .env.
+
+VẬN HÀNH
+Mở Terminal, chuyển vào thư mục chứa tài liệu này:
+  docker compose up -d
+  docker compose ps
+  docker compose logs --tail 100 gitlab
+  docker compose logs --tail 100 runner
+  docker compose stop
+Dữ liệu lưu trong Docker named volumes, không nằm trong thư mục compose.
+Không chạy docker compose down -v hoặc xóa volumes khi còn cần dữ liệu.
+
+LƯU REPO
+Tạo project trong GitLab, thêm SSH public key tại phần cài đặt tài khoản.
+Ví dụ dùng SSH (thay GROUP/REPO bằng đường dẫn project):
+  git remote add gitlab ssh://git@192.168.11.23:2222/GROUP/REPO.git
+  git push -u gitlab main
+HTTPS chưa được cấu hình. Nếu dùng Git qua HTTP, dùng access token thay mật khẩu.
+
+CI/CD
+Repo kiểm tra: http://192.168.11.23:8080/root/macmini-ci-demo
+Pipeline #1 đã PASS: test + build + tải lại artifact để kiểm tra nội dung.
+Đã xác nhận đăng nhập root, Git push HTTP và cổng SSH 2222 hoạt động.
+Chi tiết kiểm tra trong kiem-tra.json.
+
+Runner: Docker executor, ARM64, mỗi lần 1 job.
+Tags: macmini, arm64, docker; nhận cả job không có tag.
+Container job giới hạn 2 CPU, 768 MB RAM.
+Chép pipeline-example.yml thành .gitlab-ci.yml trong repo rồi push.
+Đổi image/lệnh test và build theo dự án của bạn.
+Runner chạy Linux, không build trực tiếp ứng dụng Xcode/iOS.
+Job không được cấp privileged hoặc mount Docker socket.
+Nếu cần build/push Docker image, cần bổ sung cấu hình build phù hợp.
+
+BACKUP
+  ./backup.sh
+Script xuất database/repo/artifact bằng gitlab-backup, cấu hình GitLab,
+secrets, cấu hình Runner và compose vào backups/<thời gian>/.
+Chép bản backup sang ổ khác/NAS. Chưa thiết lập lịch backup tự động.
+Khôi phục cần đúng phiên bản và edition GitLab của bản backup; đồng thời
+khôi phục /etc/gitlab, đặc biệt gitlab-secrets.json, rồi reconfigure.
+Tài liệu: https://docs.gitlab.com/administration/backup_restore/restore_gitlab/
+
+MẠNG VÀ KHỞI ĐỘNG
+Chỉ bind cổng vào IP LAN 192.168.11.23; không mở port router ra Internet.
+Đặt DHCP reservation cho Mac mini trên router để giữ nguyên IP.
+Nếu IP thay đổi: sửa LAN_IP trong .env, chạy docker compose up -d,
+và cập nhật URL remote Git của các máy sử dụng.
+Docker Desktop phải đang chạy. Để phục vụ liên tục, bật Docker Desktop
+khởi động khi đăng nhập và cấu hình Mac tránh sleep khi cắm điện.
+Sau khi reboot, kiểm tra docker compose ps. Chưa thay đổi thiết lập macOS.
+
+TÀI NGUYÊN VÀ CẬP NHẬT
+Docker hiện có khoảng 8 GB RAM; cấu hình GitLab đã giảm dịch vụ giám sát
+và số worker để dùng cho nhóm nhỏ. Build nặng cần tăng RAM Docker và
+điều chỉnh giới hạn trong compose.yaml / cấu hình Runner.
+Trước khi nâng GitLab: backup, đọc upgrade path, đổi image digest có chủ đích.
+Tắt đăng ký tài khoản công khai; admin tạo tài khoản cho người dùng LAN.
+Chưa cấu hình SMTP nên email thông báo/khôi phục mật khẩu chưa hoạt động.
+
+BACKUP BAN ĐẦU
+backups/20261212-075601
+Đã kiểm tra cấu trúc archive có database, repo, secrets và cấu hình Runner.
+Chưa thử phục hồi sang một GitLab khác.

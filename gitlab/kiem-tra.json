@@ -1,0 +1,21 @@
+{
+  "gitlab": "19.6.3",
+  "runner": "19.6.2",
+  "web_url": "http://192.168.11.23:8080",
+  "project_url": "http://192.168.11.23:8080/root/macmini-ci-demo",
+  "pipeline_url": "http://192.168.11.23:8080/root/macmini-ci-demo/-/pipelines/1",
+  "pipeline_status": "success",
+  "jobs": {
+    "build": "success",
+    "test": "success"
+  },
+  "artifact_content": "Built by Mac mini pipeline 1",
+  "ssh_banner": "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.20",
+  "public_signup": false,
+  "root_login": "passed",
+  "backup": {
+    "path": "backups/20261212-075601",
+    "archive_structure": "passed",
+    "restore_tested": false
+  }
+}
