@@ -1,0 +1,38 @@
+# Sao chép thành lab.auto.tfvars rồi sửa giá trị (file *.tfvars bị .gitignore bỏ qua).
+#   cp lab.auto.tfvars.example lab.auto.tfvars
+
+# Bắt buộc: ID tài khoản AWS được phép triển khai (allowed_account_ids).
+account_id = "123456789012"
+
+# Tùy chọn: region và tiền tố tên tài nguyên.
+# region = "ap-southeast-2"
+# name   = "tidb-lab"
+
+# Tùy chọn: chọn AZ cố định; để null thì dùng AZ khả dụng đầu tiên.
+# availability_zone = "ap-southeast-2a"
+
+# Tùy chọn: dải mạng của VPC và public subnet.
+# vpc_cidr    = "10.42.0.0/16"
+# subnet_cidr = "10.42.1.0/24"
+
+# Tùy chọn: ghim AMI; để null thì lấy Ubuntu 22.04 amd64 mới nhất từ SSM.
+# Đổi AMI sau khi đã tạo node không thay thế node (ignore_changes = [ami]).
+# ami_id = "ami-0123456789abcdef0"
+
+# Tùy chọn: cấu hình node theo vai trò. Khóa node ổn định "<role>-<index>".
+# Tăng count chỉ thêm EC2 mới; phải chạy scale-out bằng TiUP để node tham gia cluster.
+# Lưu ý: đổi instance_type cần cụm đang dừng. data_volume_gb/data_iops/data_throughput chỉ áp
+# dụng cho node mới (Terraform bỏ qua thay đổi ổ data của node cũ để không thay thế instance và
+# mất dữ liệu); muốn tăng ổ data của node cũ thì dùng aws ec2 modify-volume + resize2fs.
+# roles = {
+#   pd      = { count = 1, instance_type = "t3.medium", root_volume_gb = 20, data_volume_gb = 20 }
+#   tikv    = { count = 1, instance_type = "t3.xlarge", root_volume_gb = 20, data_volume_gb = 100 }
+#   tidb    = { count = 1, instance_type = "t3.large", root_volume_gb = 20, data_volume_gb = 20 }
+#   tiflash = { count = 0, instance_type = "r5.xlarge", root_volume_gb = 20, data_volume_gb = 100 }
+#   tiproxy = { count = 0, instance_type = "t3.medium", root_volume_gb = 20, data_volume_gb = 20 }
+# }
+
+# Tùy chọn: tag bổ sung cho mọi tài nguyên.
+# extra_tags = {
+#   Owner = "your-name"
+# }

@@ -1,0 +1,46 @@
+# TiUP topology for cluster ${cluster_name} (TiDB ${tidb_version}).
+# Rendered by Terraform from the EC2 nodes; hosts are private IPs only.
+global:
+  user: "tidb"
+  ssh_port: 22
+  deploy_dir: "${deploy_dir}"
+  data_dir: "${data_dir}"
+  arch: "amd64"
+
+server_configs:
+  pd:
+    replication.max-replicas: ${pd_max_replicas}
+%{ if length(tiproxy_hosts) > 0 ~}
+  tidb:
+    # Lets TiProxy migrate sessions before a TiDB instance shuts down.
+    graceful-wait-before-shutdown: 15
+%{ endif ~}
+
+pd_servers:
+%{ for host in pd_hosts ~}
+  - host: ${host}
+%{ endfor ~}
+
+tikv_servers:
+%{ for host in tikv_hosts ~}
+  - host: ${host}
+%{ endfor ~}
+
+tidb_servers:
+%{ for host in tidb_hosts ~}
+  - host: ${host}
+%{ endfor ~}
+%{ if length(tiflash_hosts) > 0 ~}
+
+tiflash_servers:
+%{ for host in tiflash_hosts ~}
+  - host: ${host}
+%{ endfor ~}
+%{ endif ~}
+%{ if length(tiproxy_hosts) > 0 ~}
+
+tiproxy_servers:
+%{ for host in tiproxy_hosts ~}
+  - host: ${host}
+%{ endfor ~}
+%{ endif ~}

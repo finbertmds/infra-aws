@@ -1,0 +1,16 @@
+# Ví dụ: mở rộng TiKV từ 1 lên 3 node (tikv-2, tikv-3 được thêm; pd-1, tikv-1, tidb-1 giữ nguyên).
+# Sau terraform apply: chạy `python3 scripts/lab.py scale-out` để đưa TiKV mới vào cluster,
+# tăng PD max-replicas lên 3 (pd_max_replicas = 3, biến của phần TiDB deployment) và kiểm tra replication hoàn tất.
+# Dùng: cp examples/scale-out-3-tikv.tfvars.example lab.auto.tfvars (rồi sửa account_id).
+
+account_id = "123456789012"
+
+roles = {
+  pd      = { count = 1, instance_type = "t3.medium", root_volume_gb = 20, data_volume_gb = 20 }
+  tikv    = { count = 3, instance_type = "t3.xlarge", root_volume_gb = 20, data_volume_gb = 100 }
+  tidb    = { count = 1, instance_type = "t3.large", root_volume_gb = 20, data_volume_gb = 20 }
+  tiflash = { count = 0, instance_type = "r5.xlarge", root_volume_gb = 20, data_volume_gb = 100 }
+  tiproxy = { count = 0, instance_type = "t3.medium", root_volume_gb = 20, data_volume_gb = 20 }
+}
+
+pd_max_replicas = 3

@@ -5,11 +5,7 @@ This repository groups AWS configuration by purpose. Each directory contains its
 | Directory | Purpose |
 | --- | --- |
 | [`budgets/`](budgets/README.md) | AWS Budgets cost alerts, IAM policies, and deployment workflow |
+| [`iam-mfa/`](iam-mfa/README.md) | MFA enforcement policy and deployment script for IAM users |
+| [`tidb/`](tidb/README.md) | TiDB lab (1 PD + 1 TiKV + 1 TiDB on EC2) with time-boxed sessions and auto-stop |
 
-To work with AWS Budgets, start in its directory and follow the [Budgets guide](budgets/README.md):
-
-```sh
-cd budgets
-```
-
-Add future AWS settings in separate directories alongside `budgets/`.
+Add future AWS settings in separate directories alongside the ones above.

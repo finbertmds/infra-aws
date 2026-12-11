@@ -1,0 +1,133 @@
+#!/bin/bash
+# TiDB lab node bootstrap (cloud-init, first boot only).
+# Rendered by Terraform templatefile(); Terraform interpolates only the three
+# values below. Shell variables use the $NAME form, which templatefile leaves
+# untouched, so this file is valid bash both raw and rendered.
+# No secrets and no TiUP install here: TiUP is installed later over SSM.
+set -euo pipefail
+
+# shellcheck disable=SC2154 # values are injected by Terraform templatefile()
+NODE_KEY="${node_key}"
+# shellcheck disable=SC2154
+NODE_ROLE="${node_role}"
+# shellcheck disable=SC2154
+MOUNT_POINT="${mount_point}"
+
+DISK_WAIT_SECONDS=300
+LOG_TAG="tidb-lab-bootstrap"
+
+log() {
+  echo "[$LOG_TAG] $*"
+  logger -t "$LOG_TAG" -- "$*" || true
+}
+
+log "node=$NODE_KEY role=$NODE_ROLE mount=$MOUNT_POINT"
+
+# --- Hostname -----------------------------------------------------------------
+hostnamectl set-hostname "$NODE_KEY"
+if ! grep -qE "[[:space:]]$NODE_KEY\$" /etc/hosts; then
+  echo "127.0.1.1 $NODE_KEY" >>/etc/hosts
+fi
+# Keep the hostname across stop/start.
+cat >/etc/cloud/cloud.cfg.d/99-tidb-lab-hostname.cfg <<'CFG'
+preserve_hostname: true
+CFG
+
+# --- SSM agent (preinstalled as a snap on Canonical Ubuntu AMIs) ----------------
+if command -v snap >/dev/null 2>&1 && snap list amazon-ssm-agent >/dev/null 2>&1; then
+  snap start --enable amazon-ssm-agent.amazon-ssm-agent || log "warning: could not enable snap amazon-ssm-agent"
+elif systemctl list-unit-files amazon-ssm-agent.service >/dev/null 2>&1; then
+  systemctl enable --now amazon-ssm-agent.service || log "warning: could not enable amazon-ssm-agent.service"
+else
+  log "warning: amazon-ssm-agent not found"
+fi
+
+# --- Data volume ----------------------------------------------------------------
+# On Nitro instances the EBS volume attached as /dev/sdf shows up as
+# /dev/nvmeXn1 in no guaranteed order. Pick the single whole EBS disk that is
+# not the root disk and has no partitions.
+root_disk() {
+  local src
+  src=$(findmnt -no SOURCE /)
+  lsblk -no PKNAME "$src" 2>/dev/null | head -n1
+}
+
+find_data_disk() {
+  local root name model parts
+  root=$(root_disk)
+  # Legacy Xen device names, if present.
+  for dev in /dev/sdf /dev/xvdf; do
+    if [ -b "$dev" ]; then
+      readlink -f "$dev"
+      return 0
+    fi
+  done
+  local found=""
+  local count=0
+  while read -r name model; do
+    [ "$name" = "$root" ] && continue
+    case "$model" in
+      *"Elastic Block Store"*) ;;
+      *) continue ;;
+    esac
+    parts=$(lsblk -nro TYPE "/dev/$name" | grep -c part || true)
+    [ "$parts" -eq 0 ] || continue
+    found="/dev/$name"
+    count=$((count + 1))
+  done < <(lsblk -dnro NAME,MODEL | sed 's/\\x20/ /g')
+  if [ "$count" -eq 1 ]; then
+    echo "$found"
+    return 0
+  fi
+  if [ "$count" -gt 1 ]; then
+    log "error: found $count candidate data disks, refusing to guess"
+    return 2
+  fi
+  return 1
+}
+
+data_disk=""
+waited=0
+while [ "$waited" -lt "$DISK_WAIT_SECONDS" ]; do
+  rc=0
+  data_disk=$(find_data_disk) || rc=$?
+  if [ "$rc" -eq 0 ] && [ -n "$data_disk" ]; then
+    break
+  fi
+  if [ "$rc" -eq 2 ]; then
+    exit 1
+  fi
+  sleep 5
+  waited=$((waited + 5))
+done
+
+if [ -z "$data_disk" ]; then
+  log "error: data volume not found after $DISK_WAIT_SECONDS seconds"
+  exit 1
+fi
+log "data disk: $data_disk"
+
+# Format only when the disk has no filesystem, so existing data is never wiped.
+if ! blkid -o value -s TYPE "$data_disk" >/dev/null 2>&1; then
+  log "no filesystem on $data_disk, creating ext4"
+  mkfs.ext4 -q -L tidb-data "$data_disk"
+  udevadm settle || true
+fi
+
+uuid=$(blkid -o value -s UUID "$data_disk")
+if [ -z "$uuid" ]; then
+  log "error: could not read filesystem UUID of $data_disk"
+  exit 1
+fi
+
+mkdir -p "$MOUNT_POINT"
+if ! grep -q "UUID=$uuid" /etc/fstab; then
+  echo "UUID=$uuid $MOUNT_POINT ext4 defaults,noatime,nodelalloc,nofail 0 2" >>/etc/fstab
+fi
+systemctl daemon-reload || true
+if ! mountpoint -q "$MOUNT_POINT"; then
+  mount "$MOUNT_POINT"
+fi
+chmod 0755 "$MOUNT_POINT"
+
+log "bootstrap complete"

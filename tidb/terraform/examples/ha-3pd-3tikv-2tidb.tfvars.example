@@ -1,0 +1,16 @@
+# Ví dụ: cấu hình thử HA trong một AZ: 3 PD + 3 TiKV + 2 TiDB.
+# Vẫn chỉ một AZ nên không chịu được lỗi AZ; chỉ chịu được lỗi một node.
+# Cần pd_max_replicas = 3 và kiểm tra replication hoàn tất trước khi test failover.
+# Chi phí cao hơn đáng kể cấu hình mặc định; nhớ dừng cụm sau mỗi phiên.
+
+account_id = "123456789012"
+
+pd_max_replicas = 3
+
+roles = {
+  pd      = { count = 3, instance_type = "t3.medium", root_volume_gb = 20, data_volume_gb = 20 }
+  tikv    = { count = 3, instance_type = "t3.xlarge", root_volume_gb = 20, data_volume_gb = 100 }
+  tidb    = { count = 2, instance_type = "t3.large", root_volume_gb = 20, data_volume_gb = 20 }
+  tiflash = { count = 0, instance_type = "r5.xlarge", root_volume_gb = 20, data_volume_gb = 100 }
+  tiproxy = { count = 0, instance_type = "t3.medium", root_volume_gb = 20, data_volume_gb = 20 }
+}

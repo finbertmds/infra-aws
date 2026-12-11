@@ -1,0 +1,14 @@
+# Ví dụ: cụm cơ bản thêm 1 TiFlash (truy vấn phân tích) và 1 TiProxy.
+# Node mới: tiflash-1, tiproxy-1. Sau terraform apply phải chạy scale-out bằng TiUP;
+# TiFlash cần bật replica cho từng bảng (ALTER TABLE ... SET TIFLASH REPLICA 1).
+# TiFlash tốn RAM: r5.xlarge (4 vCPU / 32 GiB) là mức tối thiểu hợp lý cho lab.
+
+account_id = "123456789012"
+
+roles = {
+  pd      = { count = 1, instance_type = "t3.medium", root_volume_gb = 20, data_volume_gb = 20 }
+  tikv    = { count = 1, instance_type = "t3.xlarge", root_volume_gb = 20, data_volume_gb = 100 }
+  tidb    = { count = 1, instance_type = "t3.large", root_volume_gb = 20, data_volume_gb = 20 }
+  tiflash = { count = 1, instance_type = "r5.xlarge", root_volume_gb = 20, data_volume_gb = 100 }
+  tiproxy = { count = 1, instance_type = "t3.medium", root_volume_gb = 20, data_volume_gb = 20 }
+}
