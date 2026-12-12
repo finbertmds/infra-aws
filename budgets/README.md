@@ -23,15 +23,15 @@ Have the account owner separately approve the intended account, three roles and 
    ```ini
    [profile guardrail-monitor]
    role_arn = arn:aws:iam::123456789012:role/guardrail-monitor
-   source_profile = default
+   source_profile = my-aws-admin
 
    [profile guardrail-plan]
    role_arn = arn:aws:iam::123456789012:role/guardrail-plan
-   source_profile = default
+   source_profile = my-aws-admin
 
    [profile guardrail-apply]
    role_arn = arn:aws:iam::123456789012:role/guardrail-apply
-   source_profile = default
+   source_profile = my-aws-admin
    ```
 
    Once account access is authorized, verify each profile with the read-only command below. Expect account `123456789012` and a different assumed-role name for each profile. [AWS CLI role profiles](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-role.html)

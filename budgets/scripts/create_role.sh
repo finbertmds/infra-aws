@@ -2,7 +2,7 @@
   set -eu
   account_id='123456789012'
   admin_profile='my-aws-admin'
-  trusted_principal='arn:aws:iam::123456789012:user/my-deploy-user'
+  trusted_principal='arn:aws:iam::123456789012:user/my-aws-admin'
 
   actual_account=$(aws --profile "$admin_profile" sts get-caller-identity \
     --query Account --output text)
