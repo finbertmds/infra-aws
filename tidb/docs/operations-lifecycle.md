@@ -131,7 +131,7 @@ Nội dung chính:
 - `ssm:StartAutomationExecution` trên document dừng cụm; `ssm:GetAutomationExecution`.
 - `ssm:SendCommand` trên các instance của cụm và document `AWS-RunShellScript`.
 - `ssm:GetParameter/PutParameter/DeleteParameter` trên đúng hai tham số phiên và khóa.
-- `ssm:StartSession` trên node `tidb-1` với `AWS-StartPortForwardingSession`; `ssm:TerminateSession/ResumeSession` trên session của chính mình.
+- `ssm:StartSession` tới `tidb-1` cho SQL/Grafana và các node PD cho TiDB Dashboard, với `AWS-StartPortForwardingSession`. Quyền `ssm:TerminateSession` và `ssm:ResumeSession` áp dụng cho session của chính mình.
 
 Các lệnh `deploy`/`scale-out` có thể cần thêm quyền (xem `docs/operations-tidb.md`). `terraform apply` cần quyền quản trị rộng hơn, không nằm trong policy này.
 

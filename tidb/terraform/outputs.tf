@@ -41,3 +41,8 @@ output "ssm_tunnel_command" {
     "--parameters 'portNumber=[\"4000\"],localPortNumber=[\"4000\"]'",
   ])
 }
+
+output "monitoring_scale_out_yaml" {
+  description = "TiUP scale-out topology for adding monitoring to an existing cluster when enabled."
+  value       = local.monitoring_yaml
+}

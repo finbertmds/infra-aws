@@ -4,6 +4,16 @@
 # Bắt buộc: ID tài khoản AWS được phép triển khai (allowed_account_ids).
 account_id = "123456789012"
 
+# Bật Prometheus, NgMonitoring và Grafana trên tidb-1.
+# enable_monitoring = true
+
+# Tạo NLB cho TiProxy. Chứng chỉ được cài riêng trên TiProxy.
+# Bật roles.tiproxy trước. Giữ CIDR rỗng đến khi đã kiểm tra TLS.
+# tiproxy_nlb = {
+#   hostname           = "tidb.example.com"
+#   allowed_ipv4_cidrs = ["0.0.0.0/0"]
+# }
+
 # Tùy chọn: region và tiền tố tên tài nguyên.
 # region = "ap-southeast-2"
 # name   = "tidb-lab"

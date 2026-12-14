@@ -7,9 +7,11 @@ import contextlib
 import copy
 import io
 import json
+import shlex
 import shutil
 import subprocess
 import unittest
+from unittest.mock import patch
 
 from scripts.tidblab import common, deploy
 
@@ -164,7 +166,8 @@ class DeployTestBase(unittest.TestCase):
 
 class RegisterTest(DeployTestBase):
     def test_subcommands_and_mutates(self):
-        expected = {"deploy": True, "scale-out": True, "check": True, "topology": False, "tunnel": False}
+        expected = {"deploy": True, "scale-out": True, "check": True, "topology": False, "tunnel": False,
+                    "tunnel-dashboard": False, "tunnel-grafana": False}
         for name, mutates in expected.items():
             argv = [name, "--nodes", "tikv-2"] if name == "scale-out" else [name]
             args = self.parse(*argv)
@@ -360,6 +363,33 @@ class OfflineCommandsTest(DeployTestBase):
         argv = deploy.tunnel_argv(self.cfg, 14000)
         self.assertEqual(json.loads(argv[argv.index("--parameters") + 1]),
                          {"portNumber": ["4000"], "localPortNumber": ["14000"]})
+
+    def test_web_tunnels_print_targets_and_browser_urls(self):
+        for command, node, port, path in (
+            ("tunnel-dashboard", "pd-1", "2379", "/dashboard/"),
+            ("tunnel-grafana", "tidb-1", "3000", "/"),
+        ):
+            with self.subTest(command=command):
+                rc, out = self.run_quiet(deploy.cmd_tunnel, self.cfg, self.parse(command))
+                self.assertEqual(rc, 0)
+                argv = shlex.split(out.splitlines()[1])
+                self.assertEqual(argv[argv.index("--target") + 1], self.cfg["nodes"][node]["instance_id"])
+                self.assertEqual(json.loads(argv[argv.index("--parameters") + 1]),
+                                 {"portNumber": [port], "localPortNumber": [port]})
+                self.assertIn(f"http://127.0.0.1:{port}{path}", out)
+
+    def test_dashboard_exec_can_use_another_pd_and_local_port(self):
+        self.cfg["nodes"]["pd-2"] = dict(self.cfg["nodes"]["pd-1"], instance_id="i-pd2")
+        args = self.parse("tunnel-dashboard", "--pd-node", "pd-2", "--local-port", "12379", "--exec")
+        with patch.object(deploy.os, "execvp") as execute:
+            self.run_quiet(deploy.cmd_tunnel, self.cfg, args)
+        execute.assert_called_once_with("aws", deploy.tunnel_argv(self.cfg, 12379,
+                                                                 remote_port=2379, instance_id="i-pd2"))
+
+    def test_dashboard_rejects_non_pd_target(self):
+        args = self.parse("tunnel-dashboard", "--pd-node", "tidb-1")
+        with self.assertRaisesRegex(common.LabError, "unknown PD node"):
+            deploy.cmd_tunnel(self.cfg, args)
 
     def test_present_hosts_parses_table(self):
         table = ("ID                Role  Host        Ports\n"

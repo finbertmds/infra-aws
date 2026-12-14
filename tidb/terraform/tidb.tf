@@ -16,6 +16,13 @@ variable "tidb_version" {
   }
 }
 
+variable "enable_monitoring" {
+  description = "Run TiUP-managed Prometheus, NgMonitoring, and Grafana on the existing control node."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "pd_max_replicas" {
   description = <<-EOT
     PD replication.max-replicas written to the topology (1 for the single-TiKV lab).
@@ -55,7 +62,11 @@ locals {
     ]
   }
 
-  topology_yaml = templatefile("${path.module}/templates/topology.yaml.tftpl", {
+  monitoring_yaml = var.enable_monitoring ? templatefile("${path.module}/templates/monitoring.yaml.tftpl", {
+    host = aws_instance.node[local.control_node_key].private_ip
+  }) : null
+
+  database_topology_yaml = templatefile("${path.module}/templates/topology.yaml.tftpl", {
     cluster_name    = local.tiup_cluster_name
     tidb_version    = var.tidb_version
     deploy_dir      = "/tidb-data/deploy"
@@ -67,6 +78,7 @@ locals {
     tiflash_hosts   = local.tidb_role_hosts.tiflash
     tiproxy_hosts   = local.tidb_role_hosts.tiproxy
   })
+  topology_yaml = local.monitoring_yaml == null ? local.database_topology_yaml : "${local.database_topology_yaml}\n${local.monitoring_yaml}"
 }
 
 check "tikv_replicas" {

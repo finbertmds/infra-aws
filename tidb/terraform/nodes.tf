@@ -6,11 +6,14 @@
 resource "aws_instance" "node" {
   for_each = local.nodes
 
-  ami                    = local.ami_id
-  instance_type          = each.value.instance_type
-  subnet_id              = aws_subnet.public.id
-  vpc_security_group_ids = [aws_security_group.cluster.id]
-  iam_instance_profile   = aws_iam_instance_profile.node.name
+  ami                  = local.ami_id
+  instance_type        = each.value.instance_type
+  subnet_id            = aws_subnet.public.id
+  iam_instance_profile = aws_iam_instance_profile.node.name
+  vpc_security_group_ids = concat(
+    [aws_security_group.cluster.id],
+    each.value.role == "tiproxy" ? aws_security_group.tiproxy_target[*].id : [],
+  )
 
   associate_public_ip_address          = true
   instance_initiated_shutdown_behavior = "stop"

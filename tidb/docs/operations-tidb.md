@@ -13,6 +13,8 @@ Mọi lệnh chạy từ thư mục `tidb/`. Lệnh có thay đổi (`deploy`, `
 | `python3 scripts/lab.py check` | `tidb-lab-services status`, PD `max-replicas`, số store | Có (SSM) |
 | `python3 scripts/lab.py scale-out --nodes tikv-2,tikv-3` | Đưa node EC2 mới vào cluster bằng TiUP | Có (SSM) |
 | `python3 scripts/lab.py tunnel [--exec] [--local-port N]` | In (hoặc chạy) lệnh SSM port forwarding tới TiDB port 4000 | Chỉ khi `--exec` |
+| `python3 scripts/lab.py tunnel-dashboard [--exec] [--local-port N] [--pd-node KEY]` | Mở TiDB Dashboard trên cổng PD 2379 | Chỉ khi `--exec` |
+| `python3 scripts/lab.py tunnel-grafana [--exec] [--local-port N]` | Mở Grafana trên cổng 3000 của `tidb-1` | Chỉ khi `--exec` |
 
 Exit code: 0 thành công, 1 lỗi, 2 sai tham số, 3 điều kiện chưa đạt (EC2 chưa chạy, cluster chưa deploy), 4 hết thời gian chờ.
 
@@ -20,10 +22,10 @@ Exit code: 0 thành công, 1 lỗi, 2 sai tham số, 3 điều kiện chưa đ�
 
 - TiUP đặt trên node điều khiển `tidb-1`, chạy dưới user `ubuntu` (`/home/ubuntu/.tiup/bin/tiup`). Không cần máy quản trị riêng, laptop không SSH vào node nào; mọi lệnh đi qua SSM Run Command.
 - TiUP cần SSH giữa các node qua private IP. Khóa `ed25519` được **tạo ngay trên `tidb-1`** tại `/home/ubuntu/.ssh/tidb_lab_ed25519`. Chỉ khóa công khai được gửi tới `authorized_keys` của user `ubuntu` trên từng node. Khóa riêng không rời node, không nằm trong Terraform, state, user data hay output.
-- Topology dùng private IP, `deploy_dir = /tidb-data/deploy`, `data_dir = /tidb-data/data` (ổ dữ liệu gp3 mã hóa, giữ qua stop/start). TiUP tạo user hệ thống `tidb` trên mỗi node. Mặc định không deploy Prometheus/Grafana.
+- Topology dùng private IP, `deploy_dir = /tidb-data/deploy`, `data_dir = /tidb-data/data` (ổ dữ liệu gp3 mã hóa, giữ qua stop/start). TiUP tạo user hệ thống `tidb` trên mỗi node. Đặt `enable_monitoring = true` để thêm Prometheus, NgMonitoring và Grafana trên `tidb-1`.
 - Phiên bản TiDB ghim bằng biến Terraform `tidb_version` (mặc định `v8.5.0`). Đổi phiên bản trên cluster đã deploy là việc nâng cấp (`tiup cluster upgrade`), không làm bằng `deploy`.
 - `deploy` cài `/usr/local/bin/tidb-lab-services` và `/etc/tidb-lab/services.env` trên `tidb-1`. Lifecycle gọi script này khi start/stop phiên:
-  - `tidb-lab-services start` khởi động theo vai trò pd → tikv → tiflash → tidb → tiproxy, bỏ qua vai trò không có, dừng ở bước lỗi đầu tiên.
+  - `tidb-lab-services start` khởi động theo vai trò pd → tikv → tiflash → tidb → tiproxy → prometheus → grafana, bỏ qua vai trò không có, dừng ở bước lỗi đầu tiên. TiUP quản lý NgMonitoring cùng Prometheus.
   - `tidb-lab-services stop` dừng theo thứ tự ngược lại; bước lỗi hoặc hết giờ không chặn các bước sau, exit khác 0 ở cuối để lifecycle biết (EC2 vẫn bị dừng).
   - Mỗi bước có `--step-timeout` (mặc định 300 giây).
 - Log đầy đủ của từng bước nằm ở `/home/ubuntu/tidb-lab/logs/` trên `tidb-1`. Output SSM chỉ giữ khoảng 24 KB nên lệnh chỉ in phần cuối log.
@@ -98,6 +100,50 @@ ALTER USER 'root'@'%' IDENTIFIED BY '<mật khẩu của bạn>';
 ```
 
 Sau đó kết nối bằng `mysql ... -u root -p`.
+
+## Bật monitoring và Top SQL
+
+Prometheus cấp metrics cho **Overview** và **Monitoring**. NgMonitoring phục vụ **Top SQL**. Grafana cung cấp các dashboard chi tiết. Cả ba chạy trên `tidb-1`, dùng ổ `/tidb-data` hiện có. Prometheus giữ metrics 7 ngày. Terraform chỉ mở cổng `9090` và `12020` giữa các node trong security group của lab. [TiUP topology](https://docs.pingcap.com/tidb/stable/tiup-cluster-topology-reference/)
+
+1. Đặt `enable_monitoring = true` trong `terraform/lab.auto.tfvars`, rồi lập kế hoạch và áp dụng. Với cluster đã deploy và cấu hình EC2 hiện tại, phần monitoring chỉ thêm hai rule nội bộ và cập nhật SSM Automation cùng các output. Xem kỹ kế hoạch trước khi apply nếu Terraform báo thay đổi EC2.
+
+   ```bash
+   terraform -chdir=terraform plan -out=lab.tfplan
+   terraform -chdir=terraform apply lab.tfplan
+   ```
+
+2. Khi phiên lab đang chạy, chạy `python3 scripts/lab.py deploy` từ máy local. Trên cluster mới, lệnh cài monitoring cùng TiDB. Trên cluster đã deploy, lệnh cập nhật script bật/tắt và giữ nguyên topology đang chạy. Bước 3 đưa monitoring vào cụm hiện có.
+
+3. **Chỉ cho cluster đã deploy trước khi bật monitoring.** In cấu hình scale-out và lấy instance ID của `tidb-1` bằng `terraform -chdir=terraform output -json nodes`. Mở SSM shell tới node đó, chuyển sang `ubuntu` và lưu nguyên nội dung YAML vừa in vào `~/monitoring.yaml`.
+
+   ```bash
+   # Máy local
+   terraform -chdir=terraform output -raw monitoring_scale_out_yaml
+   aws ssm start-session --target <INSTANCE_ID_TIDB_1> --region ap-southeast-2
+   ```
+
+   ```bash
+   # Trong SSM shell trên tidb-1
+   sudo -iu ubuntu
+   ~/.tiup/bin/tiup cluster display tidb-lab
+   nano ~/monitoring.yaml
+   ~/.tiup/bin/tiup cluster scale-out tidb-lab ~/monitoring.yaml \
+     --user ubuntu -i ~/.ssh/tidb_lab_ed25519
+   ~/.tiup/bin/tiup cluster display tidb-lab
+   curl -fsS http://127.0.0.1:9090/-/ready
+   ```
+
+   Bỏ qua lệnh `scale-out` nếu `display` đã liệt kê cả `prometheus` và `grafana`. Nếu chỉ có một trong hai, giữ trong YAML phần ứng với dịch vụ còn thiếu. Chờ hai dịch vụ báo `Up`. [TiUP scale-out](https://docs.pingcap.com/tidb/stable/scale-tidb-using-tiup/)
+
+4. Chạy `python3 scripts/lab.py tunnel-dashboard --exec` ở terminal local rồi mở [TiDB Dashboard](http://127.0.0.1:2379/dashboard/). Nếu `check` đánh dấu node PD khác là `UI`, truyền `--pd-node` với tên node đó, ví dụ `--pd-node pd-2`. Vào **Top SQL → Settings → Enable Feature → Save**, chạy vài truy vấn qua tunnel SQL rồi chờ khoảng một phút. [Top SQL](https://docs.pingcap.com/tidb/stable/top-sql/#enable-top-sql)
+
+5. Để mở Grafana, chạy lệnh sau ở terminal local và vào [Grafana](http://127.0.0.1:3000/).
+
+   ```bash
+   python3 scripts/lab.py tunnel-grafana --exec
+   ```
+
+   Giữ mỗi tunnel trong một terminal riêng. Bỏ `--exec` để in lệnh AWS, hoặc dùng `--local-port` nếu cổng mặc định đang bận. Nếu quyền operator cũ chỉ cho phép tunnel tới `tidb-1`, cập nhật policy của operator từ output Terraform `operator_policy_json` để mở tunnel tới PD.
 
 ## Kiểm tra ghi một dòng, dừng cụm, đọc lại
 
@@ -188,6 +234,45 @@ Mặc định tắt (`count = 0`), không có section `tiflash_servers`/`tiproxy
 - **TiProxy**: đặt `roles.tiproxy.count = 1`, apply, rồi `scale-out --nodes tiproxy-1`. Khi có TiProxy, topology đặt `graceful-wait-before-shutdown: 15` cho TiDB để TiProxy chuyển phiên trước khi TiDB dừng. Với cluster đã deploy, giá trị này cần `tiup cluster edit-config` + `tiup cluster reload tidb-lab -R tidb`. TiUP tự điền địa chỉ PD cho TiProxy; với TiDB v8.x và TiUP mới, TiUP tự tạo chứng chỉ ký session token. Kết nối SQL qua TiProxy ở cổng 6000: tunnel tới node TiProxy với `portNumber` 6000 (lệnh `tunnel` chỉ dựng sẵn cổng 4000 của `tidb-1`). Phiên bản TiProxy do TiUP chọn (mới nhất); muốn ghim thì thêm `component_versions` qua `edit-config`.
 
 Nếu bật TiFlash/TiProxy ngay từ đầu (trước lần `deploy` đầu tiên), `deploy` đưa chúng vào luôn, không cần `scale-out`.
+
+### Endpoint MySQL qua NLB và Let’s Encrypt
+
+Đặt `tiproxy_nlb.hostname` trong `terraform/lab.auto.tfvars` và giữ `allowed_ipv4_cidrs = []` trong lần tạo đầu. Terraform tạo NLB IPv4, listener TCP `6000` và target group cho các node TiProxy. NLB dùng subnet hiện tại của lab. Rule từ NLB chỉ mở cổng SQL trên security group của TiProxy.
+
+1. Chạy `terraform -chdir=terraform output -json tiproxy_endpoint`. Tạo CNAME từ `hostname` tới `nlb_dns_name` trên Cloudflare ở chế độ **DNS only**. Khi cấp chứng chỉ Let’s Encrypt với `certbot certonly --manual --preferred-challenges dns -d <hostname>`, tạo TXT `_acme-challenge` với giá trị Certbot cung cấp và chờ bản ghi xuất hiện trước khi xác nhận trong Certbot. [Let’s Encrypt DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
+2. Cài `fullchain.pem` và `privkey.pem` trên từng node TiProxy bằng kênh được bảo vệ, cấp quyền đọc riêng cho dịch vụ và cấu hình `security.server-tls.cert/key` trong TiUP. Giữ private key ngoài repo, Terraform state và log SSM. [TLS của TiProxy](https://docs.pingcap.com/tidb/stable/tiproxy-overview/#security)
+3. Xác nhận phía TiDB yêu cầu TLS cho các kết nối SQL public và TiProxy chỉ dùng TLS với backend khi client cũng dùng TLS. Cấu hình `require-backend-tls = true` riêng lẻ chỉ yêu cầu TLS từ proxy đến TiDB. Nếu dùng `require_secure_transport` trên TiDB, kiểm tra trước rằng các kết nối trực tiếp và kết nối quản trị đang dùng TLS, vì biến này áp dụng cho cả cluster. Kiểm tra tài khoản SQL được phép sử dụng endpoint đã đặt mật khẩu. [TiDB yêu cầu TLS](https://docs.pingcap.com/tidb/stable/enable-tls-between-clients-and-servers/)
+4. Cho phép một CIDR thử nghiệm trước. Kiểm tra target healthy và `mysql --host <hostname> --port 6000 --ssl-mode=VERIFY_IDENTITY --ssl-ca=<CA-bundle> --user <user> -p` chạy được `SELECT 1`. Dùng lại tài khoản đó với `--ssl-mode=DISABLED` để xác nhận đăng nhập không mã hóa bị từ chối. Sau khi đạt hai kiểm tra, đặt `allowed_ipv4_cidrs = ["0.0.0.0/0"]` nếu muốn mở public, hoặc đặt các CIDR được phép.
+5. Trước khi chứng chỉ hết hạn, chạy lại DNS-01 hoặc dùng hook DNS được cấp quyền để tự động gia hạn. Cài PEM mới lên TiProxy và xác minh chứng chỉ mới đang được phục vụ. NLB vẫn tồn tại khi lab dừng EC2 và được tính phí theo giờ. [Gia hạn Certbot](https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates) · [Giá NLB](https://aws.amazon.com/elasticloadbalancing/pricing/)
+
+#### Giữ cert và key qua TiUP reload hoặc restart
+
+Nếu TiUP sinh TOML thiếu `security.server-tls.cert` và `key`, có thể thêm systemd drop-in riêng trên `tiproxy-1`. Hook dùng các PEM đã cài, bổ sung đúng hai đường dẫn vào TOML ngay trước khi TiProxy khởi động và giữ các thiết lập SQL/PD khác trong file. Cấu hình qua API TiProxy chỉ dùng để thử chứng chỉ đang chạy. [systemd ExecStartPre](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#ExecStartPre=) · [API TiProxy](https://docs.pingcap.com/tidb/stable/tiproxy-api/#set-tiproxy-configuration)
+
+1. Chép [tiproxy-apply-tls.py](../scripts/remote/tiproxy-apply-tls.py) lên `tiproxy-1`, rồi cài script với quyền root. `run_tiproxy.sh` cho biết đường dẫn TOML thực tế. Hook chạy bằng user của service, nên user đó cần đọc được PEM và ghi được vào thư mục `conf`.
+
+   ```bash
+   sudo install -D -o root -g root -m 0755 tiproxy-apply-tls.py /usr/local/libexec/tiproxy-apply-tls.py
+   grep -n -- --config /tidb-data/deploy/tiproxy-6000/scripts/run_tiproxy.sh
+   systemctl show tiproxy-6000 -p User
+   ```
+
+2. Tạo drop-in. Thay đường dẫn TOML trong `ExecStartPre` nếu script khởi động chỉ tới file khác.
+
+   ```bash
+   sudo install -d -m 0755 /etc/systemd/system/tiproxy-6000.service.d
+   sudo tee /etc/systemd/system/tiproxy-6000.service.d/20-sql-tls.conf >/dev/null <<'EOF'
+   [Service]
+   ExecStartPre=/usr/bin/python3 /usr/local/libexec/tiproxy-apply-tls.py /tidb-data/deploy/tiproxy-6000/conf/tiproxy.toml /tidb-data/tiproxy-tls/fullchain.pem /tidb-data/tiproxy-tls/privkey.pem
+   EOF
+   sudo systemctl daemon-reload
+   sudo systemctl restart tiproxy-6000
+   sudo systemctl is-active tiproxy-6000
+   ```
+
+3. Trên `tidb-1`, chạy `~/.tiup/bin/tiup cluster reload tidb-lab -R tiproxy`. Sau reload, kiểm tra lại qua SSM bằng `openssl s_client -starttls mysql` với `-verify_hostname` và `-verify_return_error`. Reload thông thường khởi động lại TiProxy và chạy hook. Với `--skip-restart`, hook không chạy, nên dùng reload thông thường cho TiProxy có drop-in này. [TiUP reload TiProxy](https://docs.pingcap.com/tidb/stable/tiproxy-overview/#modify-tiproxy-configuration)
+
+   Nếu cần gỡ hook, xóa riêng drop-in `20-sql-tls.conf`, chạy `sudo systemctl daemon-reload`, rồi dùng TiUP reload để sinh lại TOML. Giữ NLB đóng với Internet trong lúc kiểm tra.
 
 ## Sự cố thường gặp
 

@@ -110,7 +110,7 @@ Lệnh:
 | Lệnh | Chủ sở hữu |
 |---|---|
 | `start`, `stop`, `status` | lifecycle |
-| `deploy`, `scale-out`, `check`, `topology`, `tunnel` | deployment |
+| `deploy`, `scale-out`, `check`, `topology`, `tunnel`, `tunnel-dashboard`, `tunnel-grafana` | deployment |
 
 ## Script dịch vụ trên node điều khiển
 

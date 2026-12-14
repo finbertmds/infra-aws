@@ -93,9 +93,9 @@ class RemoteServicesTest(unittest.TestCase):
         self.assertIn("skip tiflash", proc.stdout)
 
     def test_start_all_roles_order(self):
-        proc = self.run_script("start", FAKE_ROLES="tiproxy tiflash tidb tikv pd")
+        proc = self.run_script("start", FAKE_ROLES="grafana tiproxy tiflash tidb tikv pd prometheus")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(self.calls("start"), ["pd", "tikv", "tiflash", "tidb", "tiproxy"])
+        self.assertEqual(self.calls("start"), ["pd", "tikv", "tiflash", "tidb", "tiproxy", "prometheus", "grafana"])
 
     def test_start_stops_at_first_failure(self):
         proc = self.run_script("start", FAKE_FAIL_ROLE="tikv")
@@ -103,9 +103,9 @@ class RemoteServicesTest(unittest.TestCase):
         self.assertEqual(self.calls("start"), ["pd", "tikv"])
 
     def test_stop_reverse_order(self):
-        proc = self.run_script("stop", FAKE_ROLES="pd tikv tiflash tidb tiproxy")
+        proc = self.run_script("stop", FAKE_ROLES="pd tikv tiflash tidb tiproxy prometheus grafana")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(self.calls("stop"), ["tiproxy", "tidb", "tiflash", "tikv", "pd"])
+        self.assertEqual(self.calls("stop"), ["grafana", "prometheus", "tiproxy", "tidb", "tiflash", "tikv", "pd"])
 
     def test_stop_continues_after_failure(self):
         proc = self.run_script("stop", FAKE_FAIL_ROLE="tidb")

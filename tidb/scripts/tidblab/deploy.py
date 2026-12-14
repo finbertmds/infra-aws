@@ -1,4 +1,4 @@
-"""TiDB deployment commands: deploy, scale-out, check, topology, tunnel.
+"""TiDB deployment commands and SSM port forwarding for SQL and dashboards.
 
 Everything runs on the nodes through SSM Run Command; no SSH from the laptop.
 TiUP lives on the control node (cfg["control_node"]) as user ubuntu. The SSH key
@@ -470,11 +470,11 @@ def cmd_topology(cfg: dict, args: argparse.Namespace) -> int:
     return 0
 
 
-def tunnel_argv(cfg: dict, local_port: int) -> List[str]:
-    params = json.dumps({"portNumber": ["4000"], "localPortNumber": [str(local_port)]}, separators=(",", ":"))
+def tunnel_argv(cfg: dict, local_port: int, *, remote_port: int = 4000, instance_id: Optional[str] = None) -> List[str]:
+    params = json.dumps({"portNumber": [str(remote_port)], "localPortNumber": [str(local_port)]}, separators=(",", ":"))
     return [
         "aws", "ssm", "start-session",
-        "--target", common.control_instance_id(cfg),
+        "--target", instance_id if instance_id is not None else common.control_instance_id(cfg),
         "--document-name", "AWS-StartPortForwardingSession",
         "--parameters", params,
         "--region", cfg["region"],
@@ -482,14 +482,30 @@ def tunnel_argv(cfg: dict, local_port: int) -> List[str]:
 
 
 def cmd_tunnel(cfg: dict, args: argparse.Namespace) -> int:
-    argv = tunnel_argv(cfg, args.local_port)
+    instance_id = None
+    if args.command == "tunnel-dashboard":
+        pd_keys = common.node_keys(cfg, "pd")
+        if not pd_keys:
+            raise common.LabError("no PD nodes in lab_config; apply the lab Terraform configuration first")
+        node = args.pd_node or pd_keys[0]
+        if node not in pd_keys:
+            raise common.LabError(f"unknown PD node {node!r}; choose one of: {', '.join(pd_keys)}", common.EXIT_USAGE)
+        instance_id = cfg["nodes"][node]["instance_id"]
+
+    argv = tunnel_argv(cfg, args.local_port, remote_port=args.remote_port, instance_id=instance_id)
+    url = f"http://127.0.0.1:{args.local_port}{args.path}" if args.path is not None else None
     if args.exec:
         common.log("starting SSM port forwarding; press Ctrl+C to close it")
+        if url:
+            common.log(f"open {url} once the tunnel is ready")
         os.execvp(argv[0], argv)
-    print("# Port forwarding to TiDB (needs the Session Manager plugin for AWS CLI):")
+    print(f"# Port forwarding to {args.service} (needs the Session Manager plugin for AWS CLI):")
     print(" ".join(shlex.quote(a) for a in argv))
-    print("# In another terminal:")
-    print(f"mysql --comments -h 127.0.0.1 -P {args.local_port} -u root")
+    if url:
+        print(f"# Open {url} once the tunnel is ready.")
+    else:
+        print("# In another terminal:")
+        print(f"mysql --comments -h 127.0.0.1 -P {args.local_port} -u root")
     return 0
 
 
@@ -507,7 +523,14 @@ def register(subparsers) -> None:
     p = subparsers.add_parser("topology", help="print the TiUP topology rendered by Terraform")
     p.set_defaults(func=cmd_topology, mutates=False)
 
-    p = subparsers.add_parser("tunnel", help="print (or run with --exec) the SSM port-forwarding command for SQL")
-    p.add_argument("--local-port", type=int, default=4000, help="local port (default 4000)")
-    p.add_argument("--exec", action="store_true", help="run the port forwarding session now")
-    p.set_defaults(func=cmd_tunnel, mutates=False)
+    for command, service, port, path in (
+        ("tunnel", "TiDB", 4000, None),
+        ("tunnel-dashboard", "TiDB Dashboard", 2379, "/dashboard/"),
+        ("tunnel-grafana", "Grafana", 3000, "/"),
+    ):
+        p = subparsers.add_parser(command, help=f"print (or run with --exec) the SSM tunnel for {service}")
+        p.add_argument("--local-port", type=int, default=port, help=f"local port (default {port})")
+        p.add_argument("--exec", action="store_true", help="run the port forwarding session now")
+        p.set_defaults(func=cmd_tunnel, mutates=False, service=service, remote_port=port, path=path)
+        if command == "tunnel-dashboard":
+            p.add_argument("--pd-node", help="PD node hosting the Dashboard (default: first configured PD)")

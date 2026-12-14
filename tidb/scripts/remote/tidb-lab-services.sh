@@ -5,8 +5,8 @@
 # on the control node. Runs as root (SSM Run Command) and calls TiUP as TIUP_USER.
 # Contract: docs/contract.md ("Script dịch vụ trên node điều khiển").
 #
-#   tidb-lab-services start  [--step-timeout N]   pd -> tikv -> tiflash -> tidb -> tiproxy
-#   tidb-lab-services stop   [--step-timeout N]   tiproxy -> tidb -> tiflash -> tikv -> pd
+#   tidb-lab-services start  [--step-timeout N]   pd -> tikv -> tiflash -> tidb -> tiproxy -> prometheus -> grafana
+#   tidb-lab-services stop   [--step-timeout N]   grafana -> prometheus -> tiproxy -> tidb -> tiflash -> tikv -> pd
 #   tidb-lab-services status [--step-timeout N]   tiup cluster display
 #
 # Exit codes: 0 ok, 2 usage, 3 TiUP missing or cluster not deployed,
@@ -17,8 +17,8 @@
 set -euo pipefail
 
 ENV_FILE=${TIDB_LAB_SERVICES_ENV:-/etc/tidb-lab/services.env}
-START_ORDER=(pd tikv tiflash tidb tiproxy)
-STOP_ORDER=(tiproxy tidb tiflash tikv pd)
+START_ORDER=(pd tikv tiflash tidb tiproxy prometheus grafana)
+STOP_ORDER=(grafana prometheus tiproxy tidb tiflash tikv pd)
 
 usage() {
   echo "usage: tidb-lab-services start|stop|status [--step-timeout SECONDS]" >&2

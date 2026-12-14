@@ -123,6 +123,32 @@ run "default_topology" {
   }
 }
 
+run "monitoring_on_control_node" {
+  command = apply
+
+  variables {
+    enable_monitoring = true
+  }
+
+  assert {
+    condition = (
+      yamldecode(output.monitoring_scale_out_yaml).monitoring_servers[0].host == "10.42.1.31" &&
+      yamldecode(output.monitoring_scale_out_yaml).monitoring_servers[0].ng_port == 12020 &&
+      yamldecode(local.topology_yaml).grafana_servers[0].host == "10.42.1.31"
+    )
+    error_message = "Both deployment paths must use tidb-1 for monitoring and enable NgMonitoring."
+  }
+
+  assert {
+    condition = (
+      aws_vpc_security_group_ingress_rule.cluster_self["prometheus"].from_port == 9090 &&
+      aws_vpc_security_group_ingress_rule.cluster_self["ng-monitoring"].from_port == 12020 &&
+      !contains(keys(aws_vpc_security_group_ingress_rule.cluster_self), "grafana")
+    )
+    error_message = "Open the metrics ports within the cluster and leave Grafana accessible by SSM."
+  }
+}
+
 run "optional_components_and_three_tikv" {
   command = apply
 

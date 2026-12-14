@@ -96,8 +96,11 @@ run "stop_document_lists_every_instance" {
   }
 
   assert {
-    condition     = strcontains(output.operator_policy_json, aws_instance.node["tidb-1"].arn)
-    error_message = "Operator policy must scope port forwarding/SendCommand to cluster instance ARNs."
+    condition = toset(one([
+      for statement in jsondecode(output.operator_policy_json).Statement : statement.Resource
+      if statement.Sid == "PortForwardToControlAndPDNodes"
+    ])) == toset([aws_instance.node["tidb-1"].arn, aws_instance.node["pd-1"].arn, local.port_forward_doc_arn])
+    error_message = "Operator port forwarding must target only the control node, PD, and the SSM forwarding document."
   }
 }
 

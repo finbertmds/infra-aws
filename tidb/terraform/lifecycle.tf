@@ -39,8 +39,8 @@ locals {
   schedule_group_name        = "${local.name}-sessions"
   schedule_name_prefix       = "${local.name}-stop-"
 
-  # tidb-lab-services stops up to five roles in sequence; split the budget.
-  service_step_timeout_seconds = max(30, floor(var.service_stop_timeout_seconds / 5))
+  # Leave time for both monitoring roles in the sequential stop procedure.
+  service_step_timeout_seconds = var.enable_monitoring ? floor(var.service_stop_timeout_seconds / 7) : max(30, floor(var.service_stop_timeout_seconds / 5))
 
   ssm_arn_prefix          = "arn:aws:ssm:${var.region}:${var.account_id}"
   session_parameter_arn   = "${local.ssm_arn_prefix}:parameter${local.session_parameter_name}"
@@ -288,10 +288,12 @@ locals {
         Resource = [local.session_parameter_arn, local.lock_parameter_arn]
       },
       {
-        Sid      = "PortForwardToControlNode"
-        Effect   = "Allow"
-        Action   = "ssm:StartSession"
-        Resource = [local.control_instance_arn, local.port_forward_doc_arn]
+        Sid    = "PortForwardToControlAndPDNodes"
+        Effect = "Allow"
+        Action = "ssm:StartSession"
+        Resource = concat([local.control_instance_arn, local.port_forward_doc_arn], [
+          for key in local.tidb_role_keys.pd : aws_instance.node[key].arn
+        ])
       },
       {
         Sid      = "ManageOwnSessions"
@@ -304,6 +306,6 @@ locals {
 }
 
 output "operator_policy_json" {
-  description = "Least-privilege IAM policy (JSON) for the person running scripts/lab.py start/stop/status and SQL port forwarding. Not attached to anything; attach it to your operator user/role yourself."
+  description = "Least-privilege IAM policy (JSON) for lab operation and SSM port forwarding. Attach it to your operator user or role."
   value       = jsonencode(local.operator_policy)
 }

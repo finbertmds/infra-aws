@@ -34,7 +34,7 @@ TiDB ghim `v8.5.0` (LTS) qua biến `tidb_version`. Kiểm tra bản vá LTS m�
 | `terraform/` | Root module: mạng, Security Group, IAM, EC2 theo vai trò, topology TiUP, tài nguyên tự tắt |
 | `terraform/lab.auto.tfvars.example` | Mẫu biến; `terraform/examples/` có ví dụ 3 TiKV, TiFlash/TiProxy, HA 3 PD + 3 TiKV + 2 TiDB |
 | `terraform/tests/` | `terraform test` với `mock_provider`, không cần tài khoản AWS |
-| `scripts/lab.py` | CLI vận hành: `start`, `stop`, `status`, `deploy`, `scale-out`, `check`, `topology`, `tunnel` |
+| `scripts/lab.py` | CLI vận hành: `start`, `stop`, `status`, `deploy`, `scale-out`, `check`, `topology`, `tunnel`, `tunnel-dashboard`, `tunnel-grafana` |
 | `scripts/remote/` | Script chạy trên node qua SSM: cài TiUP và `tidb-lab-services start/stop/status` |
 | `tests/` | Unit test Python |
 | `docs/operations-lifecycle.md` | Chi tiết phiên, tự tắt, xử lý lỗi, quyền IAM người vận hành |
@@ -92,7 +92,12 @@ CLI đọc cấu hình từ `terraform output -json lab_config`. Có thể truy�
 | Bắt đầu phiên (bật cả cụm, khởi động PD → TiKV → TiDB) | `python3 scripts/lab.py start` |
 | Xem trạng thái node, SSM, hạn tự tắt, lịch, khóa | `python3 scripts/lab.py status` |
 | Mở tunnel SQL tới `tidb-1:4000` | `python3 scripts/lab.py tunnel --exec` |
+| Mở TiDB Dashboard trên cổng local `2379` | `python3 scripts/lab.py tunnel-dashboard --exec` |
+| Mở Grafana trên cổng local `3000` | `python3 scripts/lab.py tunnel-grafana --exec` |
 | Kiểm tra cluster và replica | `python3 scripts/lab.py check` |
+| Bật Top SQL, biểu đồ Overview và Grafana | [Triển khai monitoring](docs/operations-tidb.md#bật-monitoring-và-top-sql) |
+| Đọc Dashboard và khoanh vùng sự cố production | [Hướng dẫn vận hành Dashboard](docs/dashboard-production.md) |
+| Kiểm tra TiDB, TiKV và PD bằng Grafana | [Hướng dẫn Grafana cho production](docs/grafana-production.md) |
 | Tắt cả cụm ngay | `python3 scripts/lab.py stop` |
 
 Khi tunnel đang mở, ở terminal khác:

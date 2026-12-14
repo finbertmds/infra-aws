@@ -7,7 +7,8 @@ from unittest.mock import patch
 from scripts.tidblab import cli, common
 from tests.test_common import CFG
 
-EXPECTED = {"start", "stop", "status", "deploy", "scale-out", "check", "topology", "tunnel"}
+EXPECTED = {"start", "stop", "status", "deploy", "scale-out", "check", "topology", "tunnel",
+            "tunnel-dashboard", "tunnel-grafana"}
 
 
 def subcommands(parser):

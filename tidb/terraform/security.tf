@@ -5,7 +5,12 @@
 
 locals {
   # name => [from_port, to_port]; all TCP, source = this security group.
-  cluster_ingress_ports = {
+  cluster_ingress_ports = merge(local.database_ingress_ports, var.enable_monitoring ? {
+    prometheus    = [9090, 9090]
+    ng-monitoring = [12020, 12020]
+  } : {})
+
+  database_ingress_ports = {
     ssh-tiup             = [22, 22]
     pd                   = [2379, 2380]
     tikv                 = [20160, 20160]
