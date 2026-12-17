@@ -1,0 +1,39 @@
+# Local development: TiDB (single node, unistore) + optional AWS Glue container for Spark.
+#
+#   docker compose -f docker/docker-compose.yml up -d tidb
+#   $env:TIDB_HOST="127.0.0.1"; $env:TIDB_TLS="false"; .\scripts\test.ps1 -Integration
+#
+# Local data only. Never connect these containers to shared or production databases.
+name: glue-dataint-local
+
+services:
+  tidb:
+    # Pin a version that matches the target cluster's major/minor (TiDB Cloud console).
+    image: pingcap/tidb:v8.5.1
+    command: ["--store=unistore", "--path=/tmp/tidb", "-P", "4000"]
+    ports:
+      - "127.0.0.1:4000:4000" # bind to localhost only
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:10080/status || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # AWS Glue local image (Spark + awsglue libs) to run the Spark runtime / Spark tests.
+  # Check the tag that matches var.glue_version at
+  # https://gallery.ecr.aws/glue/aws-glue-libs (example: glue 5 image shown below).
+  glue:
+    profiles: ["spark"]
+    image: public.ecr.aws/glue/aws-glue-libs:5
+    working_dir: /home/hadoop/workspace
+    volumes:
+      - ..:/home/hadoop/workspace
+    environment:
+      - DISABLE_SSL=true
+      - TIDB_HOST=tidb
+      - TIDB_TLS=false
+      - PYTHONPATH=/home/hadoop/workspace/src
+    entrypoint: ["bash", "-lc", "pip install --user -q pytest PyMySQL==1.1.1 && python3 -m pytest -q tests/unit"]
+    depends_on:
+      tidb:
+        condition: service_healthy

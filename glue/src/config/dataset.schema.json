@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dataset.schema.json",
+  "title": "ETL dataset configuration",
+  "description": "Editor/CI aid. The authoritative validation is etl_framework.config.parse_config (runs before every job).",
+  "type": "object",
+  "required": ["dataset", "source", "target", "columns"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "dataset": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"},
+    "description": {"type": "string"},
+    "custom": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$", "description": "plugin module in etl_framework.custom"},
+    "source": {
+      "type": "object",
+      "required": ["prefix", "file_pattern"],
+      "additionalProperties": false,
+      "properties": {
+        "prefix": {"type": "string", "pattern": "^raw/"},
+        "file_pattern": {"type": "string", "description": "regex on the full S3 key; named group 'ts' = business timestamp"},
+        "source_ts_format": {"type": "string", "description": "strptime format of the 'ts' group"},
+        "format": {"enum": ["delimited", "fixed_width", "parquet"]},
+        "compression": {"enum": ["none", "zip", "auto"]},
+        "encoding": {"enum": ["utf-8", "utf-8-sig", "cp932", "shift_jis", "ascii"]},
+        "delimiter": {"type": "string"},
+        "quotechar": {"type": "string"},
+        "header": {"type": "boolean"},
+        "expected_columns": {"type": "integer", "minimum": 1},
+        "record_length": {"type": "integer", "minimum": 1},
+        "null_values": {"type": "array", "items": {"type": "string"}},
+        "zip": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_entries": {"type": "integer"},
+            "max_entry_bytes": {"type": "integer"},
+            "max_total_bytes": {"type": "integer"},
+            "max_ratio": {"type": "integer"},
+            "allowed_extensions": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "required": ["table", "load_mode", "primary_key"],
+      "additionalProperties": false,
+      "properties": {
+        "table": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"},
+        "database": {"type": "string"},
+        "staging_table": {"type": "string"},
+        "load_mode": {"enum": ["APPEND", "UPSERT", "FULL_REFRESH", "SNAPSHOT"]},
+        "primary_key": {"type": "array", "items": {"type": "string"}},
+        "snapshot_retention": {"type": "integer", "minimum": 1},
+        "replace_partition_by": {"type": "array", "items": {"type": "string"}},
+        "chunk_rows": {"type": "integer", "minimum": 1}
+      }
+    },
+    "columns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"},
+          "type": {"enum": ["string", "int", "decimal", "date", "timestamp"]},
+          "index": {"type": "integer", "minimum": 0, "description": "delimited: 0-based field index"},
+          "start": {"type": "integer", "minimum": 1, "description": "fixed width: 1-based position"},
+          "width": {"type": "integer", "minimum": 1},
+          "length": {"type": "integer", "minimum": 1},
+          "precision": {"type": "integer"},
+          "scale": {"type": "integer"},
+          "format": {"type": "string", "description": "strptime format, e.g. %Y%m%d"},
+          "required": {"type": "boolean"},
+          "pattern": {"type": "string"},
+          "default": {},
+          "pii": {"type": "boolean"},
+          "stage": {"type": "boolean"},
+          "sql_type": {"type": "string"},
+          "transforms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["op"],
+              "properties": {
+                "op": {"enum": ["trim", "ltrim", "rtrim", "upper", "lower", "lpad", "rpad", "substring", "null_if",
+                                "map", "regex_replace", "hmac_sha256", "date_trunc_month"]}
+              }
+            }
+          }
+        }
+      }
+    },
+    "dedupe": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keys": {"type": "array", "items": {"type": "string"}},
+        "keep": {"enum": ["last", "first"]},
+        "on_duplicate": {"enum": ["keep", "error"]}
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_error_rate": {"type": "number", "minimum": 0, "maximum": 1},
+        "max_error_rows_stored": {"type": "integer"},
+        "reject_empty_file": {"type": "boolean"},
+        "min_rows": {"type": "integer"}
+      }
+    },
+    "reconcile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"sum_columns": {"type": "array", "items": {"type": "string"}}}
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {"enum": ["python_shell", "spark"]},
+        "max_capacity": {"enum": [0.0625, 1]},
+        "worker_type": {"enum": ["G.025X", "G.1X", "G.2X", "G.4X", "G.8X"]},
+        "number_of_workers": {"type": "integer", "minimum": 2},
+        "timeout_minutes": {"type": "integer", "minimum": 1},
+        "max_concurrent_runs": {"type": "integer", "minimum": 1},
+        "max_retries": {"type": "integer", "minimum": 0},
+        "execution_class": {"enum": ["STANDARD", "FLEX"]},
+        "db_write_partitions": {"type": "integer", "minimum": 1},
+        "db_batch_size": {"type": "integer", "minimum": 1},
+        "hmac": {"type": "boolean"}
+      }
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {"enum": ["event", "schedule", "manual"]},
+        "suffixes": {"type": "array", "items": {"type": "string"}},
+        "schedule_expression": {"type": "string"},
+        "timezone": {"type": "string"}
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+row_no,column,code
+3,dt_eigyo_ymd,INVALID_DATE
+4,kb_kyuten,PATTERN_MISMATCH
+5,cd_youbi,PATTERN_MISMATCH
+7,cd_tenpo,REQUIRED
+9,,COLUMN_COUNT

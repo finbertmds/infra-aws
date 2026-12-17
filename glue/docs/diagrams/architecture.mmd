@@ -1,0 +1,16 @@
+%% Overall architecture — S3 -> EventBridge/Scheduler -> Step Functions -> Glue -> TiDB
+flowchart LR
+  EXT[External systems] -->|PutObject raw/dataset/| S3D[(S3 data bucket<br/>versioned, SSE-KMS)]
+  S3D -->|Object Created| EB[EventBridge rule per dataset]
+  SCH[EventBridge Scheduler<br/>Asia/Tokyo] --> SFN
+  EB --> SFN[Step Functions<br/>generic ingest]
+  EB -. failed delivery .-> DLQ[(SQS DLQ)]
+  SCH -. failed delivery .-> DLQ
+  SFN -->|startJobRun.sync| GJ[Glue job per dataset<br/>Python Shell / Spark 6.0]
+  GJ -->|GetObjectVersion| S3D
+  GJ -->|scripts, wheels, config| S3E[(S3 etl bucket)]
+  GJ -->|GetSecretValue| SM[Secrets Manager]
+  GJ -->|TLS :4000 PrivateLink| TIDB[(TiDB<br/>stg_* -> target<br/>etl_* history)]
+  SFN -->|Catch| SNS[SNS alerts]
+  GJ -. Glue Job State Change .-> SNS
+  CW[CloudWatch alarms] --> SNS

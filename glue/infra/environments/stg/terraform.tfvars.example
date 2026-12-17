@@ -1,0 +1,22 @@
+# STG — production-like network, triggers on, smaller workers.
+region              = "ap-northeast-1"
+allowed_account_ids = ["<stg-account-id>"]
+project             = "dataint"
+bucket_name_suffix  = "<org-code>"
+
+# Shared VPC managed elsewhere
+create_vpc               = false
+existing_vpc_id          = "vpc-xxxxxxxx"
+existing_subnet_ids      = ["subnet-aaaaaaaa", "subnet-bbbbbbbb"]
+existing_route_table_ids = ["rtb-xxxxxxxx"]
+interface_endpoints      = ["secretsmanager", "logs"] # remove those that already exist in the shared VPC
+
+tidb_endpoint_service_name = "com.amazonaws.vpce.ap-northeast-1.vpce-svc-xxxxxxxxxxxxxxxxx"
+tidb_private_dns_enabled   = true
+tidb_ca_s3_uri             = "s3://dataint-stg-etl-<org-code>/certs/tidb-ca.pem"
+
+glue_version    = "6.0"
+enable_triggers = true
+
+alarm_emails       = ["etl-stg-alerts@example.com"]
+log_retention_days = 90

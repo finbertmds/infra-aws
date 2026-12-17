@@ -1,0 +1,30 @@
+# DEV — copy to terraform.tfvars (git-ignored) and fill in. No credentials here.
+region              = "ap-northeast-1"
+allowed_account_ids = ["<dev-account-id>"]
+project             = "dataint"
+bucket_name_suffix  = "<org-code>" # bucket names are global
+
+force_destroy_buckets = true # dev only
+
+# Dedicated small VPC for dev, no NAT (S3 gateway + Secrets Manager/Logs interface endpoints)
+create_vpc           = true
+vpc_cidr             = "10.40.0.0/16"
+azs                  = ["ap-northeast-1a", "ap-northeast-1c"]
+private_subnet_cidrs = ["10.40.0.0/22", "10.40.4.0/22"]
+interface_endpoints  = ["secretsmanager", "logs"]
+
+# TiDB Cloud Dedicated (PrivateLink). Leave empty until the endpoint service exists.
+tidb_endpoint_service_name = "" # e.g. com.amazonaws.vpce.ap-northeast-1.vpce-svc-xxxxxxxx
+tidb_private_dns_enabled   = false
+# Self-hosted TiDB instead (peered VPC):
+# tidb_cidr_blocks = ["10.50.0.0/16"]
+tidb_ca_s3_uri = "" # s3://<etl-bucket>/certs/tidb-ca.pem after uploading the CA from the TiDB console
+
+glue_version    = "6.0"
+enable_triggers = false # enable after the first manual end-to-end run
+dataset_overrides = {
+  pos_transaction = { number_of_workers = 2 }
+}
+
+alarm_emails       = [] # ["etl-dev-alerts@example.com"]
+log_retention_days = 30

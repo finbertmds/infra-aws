@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "etl_framework"
+version = "0.1.0"
+description = "Configuration-driven ETL framework for AWS Glue -> TiDB"
+requires-python = ">=3.9"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["etl_framework*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+  "integration: needs a running TiDB (TIDB_HOST env)",
+  "spark: needs pyspark + Java 17/21",
+]

@@ -1,0 +1,24 @@
+%% AWS network architecture
+flowchart TB
+  subgraph VPC["VPC (DNS support + hostnames)"]
+    subgraph A["AZ a - private subnet"]
+      GA[Glue ENIs]
+      VA[VPCE: secretsmanager, logs]
+      TA[VPCE: TiDB]
+    end
+    subgraph C["AZ c - private subnet"]
+      GC[Glue ENIs]
+      VC[VPCE]
+      TC[VPCE: TiDB]
+    end
+    RT[Route table: local + S3 prefix list, no 0.0.0.0/0]
+    S3GW[S3 Gateway endpoint]
+  end
+  S3[(Amazon S3)]
+  AWSAPI[Secrets Manager / CloudWatch Logs]
+  subgraph TC2["TiDB Cloud Dedicated"]
+    NLB[Endpoint service] --> TIDB[(TiDB :4000)]
+  end
+  GA & GC -->|443| S3GW --> S3
+  GA & GC -->|443 SG vpce| VA & VC --> AWSAPI
+  GA & GC -->|4000 TLS SG tidb-vpce| TA & TC --> NLB

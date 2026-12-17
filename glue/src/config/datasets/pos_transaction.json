@@ -1,0 +1,56 @@
+{
+  "$schema": "../dataset.schema.json",
+  "dataset": "pos_transaction",
+  "description": "POS ジャーナル (journal) fixed width 287 chars, many files per day. Partition replace per (date, store) + daily aggregate dm_sales_day. Ref: IO_TR_JOURNAL_POS_D_010.py, POS_DM_DAY_BUMON.py",
+  "source": {
+    "prefix": "raw/pos_transaction/",
+    "file_pattern": "^raw/pos_transaction/SFFS0100_(?P<tenpo>[0-9]{3})_(?P<ts>[0-9]{14})\\.dat$",
+    "source_ts_format": "%Y%m%d%H%M%S",
+    "format": "fixed_width",
+    "encoding": "ascii",
+    "record_length": 287,
+    "null_values": [""]
+  },
+  "target": {
+    "table": "tr_journal_pos",
+    "load_mode": "APPEND",
+    "primary_key": [],
+    "replace_partition_by": ["dt_kaiage_ymd", "cd_tenpo"],
+    "chunk_rows": 50000
+  },
+  "columns": [
+    {"name": "no_kaiin", "start": 1, "width": 16, "length": 16,
+     "transforms": [{"op": "null_if", "values": ["9999999999999999"]}, {"op": "trim"}]},
+    {"name": "cd_tenpo", "start": 24, "width": 3, "required": true, "pattern": "^[0-9]{3}$", "sql_type": "CHAR(3)"},
+    {"name": "cd_hinban7", "start": 35, "width": 7, "stage": false},
+    {"name": "cd_bumon", "start": 37, "width": 2, "required": true, "pattern": "^[0-9]{2}$",
+     "transforms": [{"op": "trim"}], "sql_type": "CHAR(2)"},
+    {"name": "cd_category", "start": 39, "width": 3, "transforms": [{"op": "trim"}], "sql_type": "CHAR(3)"},
+    {"name": "cd_jan", "start": 49, "width": 13, "transforms": [{"op": "trim"}], "length": 13},
+    {"name": "ct_kaiage", "start": 112, "width": 10, "type": "int", "required": true, "sql_type": "INT"},
+    {"name": "kg_tanka", "start": 122, "width": 9, "type": "int", "sql_type": "INT"},
+    {"name": "kg_kaiage", "start": 131, "width": 10, "type": "int", "required": true, "sql_type": "BIGINT"},
+    {"name": "dt_kaiage_ymd", "start": 141, "width": 8, "type": "date", "format": "%Y%m%d", "required": true},
+    {"name": "tm_kaiage_hms", "start": 156, "width": 6, "pattern": "^([01][0-9]|2[0-3])[0-5][0-9][0-5][0-9]$",
+     "sql_type": "CHAR(6)"},
+    {"name": "kg_nebiki", "start": 175, "width": 10, "type": "int", "default": 0, "sql_type": "BIGINT"},
+    {"name": "sb_kaiin", "start": 197, "width": 1, "type": "int", "sql_type": "TINYINT"},
+    {"name": "kg_genka", "start": 199, "width": 10, "type": "int", "default": 0, "sql_type": "BIGINT"},
+    {"name": "no_reji", "start": 219, "width": 3, "type": "int", "required": true, "sql_type": "SMALLINT"},
+    {"name": "kb_syohin", "start": 270, "width": 2, "stage": false},
+    {"name": "cd_syohin4", "start": 273, "width": 4, "stage": false, "transforms": [{"op": "trim"}]},
+    {"name": "cd_syohin", "start": 272, "width": 7, "transforms": [{"op": "trim"}], "length": 7, "sql_type": "VARCHAR(7)"},
+    {"name": "no_receipt", "start": 284, "width": 4, "required": true, "pattern": "^[0-9]{4}$", "sql_type": "CHAR(4)"}
+  ],
+  "dedupe": {
+    "keys": ["cd_bumon", "cd_tenpo", "no_reji", "dt_kaiage_ymd", "cd_syohin", "no_kaiin", "no_receipt", "tm_kaiage_hms", "cd_jan"],
+    "keep": "last",
+    "on_duplicate": "keep"
+  },
+  "validation": {"max_error_rate": 0.01, "max_error_rows_stored": 5000, "reject_empty_file": true, "min_rows": 1},
+  "reconcile": {"sum_columns": ["kg_kaiage", "ct_kaiage"]},
+  "runtime": {"type": "spark", "worker_type": "G.1X", "number_of_workers": 2, "timeout_minutes": 120,
+              "max_concurrent_runs": 1, "execution_class": "FLEX", "db_write_partitions": 4, "db_batch_size": 2000},
+  "trigger": {"type": "schedule", "schedule_expression": "cron(15 * * * ? *)", "timezone": "Asia/Tokyo", "suffixes": [".dat"]},
+  "custom": "pos_transaction"
+}

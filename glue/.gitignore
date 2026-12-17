@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+terraform.tfvars
+*.auto.tfvars
+!*.tfvars.example
+
+# Local secrets / env
+.env
+*.pem
+!tests/fixtures/*.pem
+docker/.data/
+
+# Generated large sample data
+sample_data/**/generated/

@@ -1,0 +1,110 @@
+{
+  "Comment": "Generic ingest workflow: one execution = one Glue job run for one dataset. Validation, import history, staging, reconciliation and publish run inside the Glue job (idempotent).",
+  "StartAt": "Init",
+  "TimeoutSeconds": ${workflow_timeout_seconds},
+  "States": {
+    "Init": {
+      "Type": "Pass",
+      "Comment": "Lock-conflict retry counter.",
+      "Result": {"retries": 0},
+      "ResultPath": "$.lock",
+      "Next": "RunGlueJob"
+    },
+    "RunGlueJob": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName.$": "$.job_name",
+        "Arguments": {
+          "--S3_KEY.$": "$.s3_key",
+          "--S3_VERSION_ID.$": "$.s3_version_id",
+          "--TRIGGER.$": "$.trigger",
+          "--FORCE_RERUN.$": "$.force_rerun",
+          "--SFN_EXECUTION_ID.$": "$$.Execution.Id"
+        }
+      },
+      "ResultSelector": {
+        "JobRunId.$": "$.Id",
+        "JobRunState.$": "$.JobRunState",
+        "ExecutionTime.$": "$.ExecutionTime"
+      },
+      "ResultPath": "$.glue",
+      "Retry": [
+        {
+          "ErrorEquals": ["Glue.ConcurrentRunsExceededException"],
+          "IntervalSeconds": 60,
+          "BackoffRate": 1.5,
+          "MaxAttempts": 12,
+          "MaxDelaySeconds": 900,
+          "JitterStrategy": "FULL"
+        },
+        {
+          "ErrorEquals": ["Glue.AWSGlueException", "Glue.ThrottlingException", "Glue.InternalServiceException", "Glue.OperationTimeoutException"],
+          "IntervalSeconds": 30,
+          "BackoffRate": 2,
+          "MaxAttempts": 3
+        }
+      ],
+      "Catch": [
+        {"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "IsLockConflict"}
+      ],
+      "Next": "Succeeded"
+    },
+    "IsLockConflict": {
+      "Type": "Choice",
+      "Comment": "Another run holds the dataset lease (e.g. a manual run). Wait and retry a few times; any other failure is final (rerun is a manual, idempotent action).",
+      "Choices": [
+        {
+          "And": [
+            {"Variable": "$.error.Cause", "IsPresent": true},
+            {"Variable": "$.error.Cause", "StringMatches": "*LOCK_NOT_ACQUIRED*"},
+            {"Variable": "$.lock.retries", "NumericLessThan": ${max_lock_retries}}
+          ],
+          "Next": "CountLockRetry"
+        }
+      ],
+      "Default": "NotifyFailure"
+    },
+    "CountLockRetry": {
+      "Type": "Pass",
+      "Parameters": {"retries.$": "States.MathAdd($.lock.retries, 1)"},
+      "ResultPath": "$.lock",
+      "Next": "WaitForLock"
+    },
+    "WaitForLock": {
+      "Type": "Wait",
+      "Seconds": ${lock_retry_wait_seconds},
+      "Next": "RunGlueJob"
+    },
+    "NotifyFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${sns_topic_arn}",
+        "Subject": "[${name_prefix}] ETL ingest failed",
+        "Message": {
+          "dataset.$": "$.dataset",
+          "job_name.$": "$.job_name",
+          "s3_key.$": "$.s3_key",
+          "trigger.$": "$.trigger",
+          "execution.$": "$$.Execution.Id",
+          "error.$": "$.error.Error",
+          "hint": "Check etl_batch_history / etl_error_detail and the Glue run log. Rerun: start a new execution with the same input (force_rerun=true only to reload an already SUCCESS file)."
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {"ErrorEquals": ["States.ALL"], "IntervalSeconds": 5, "BackoffRate": 2, "MaxAttempts": 3}
+      ],
+      "Next": "Failed"
+    },
+    "Failed": {
+      "Type": "Fail",
+      "Error": "IngestFailed",
+      "Cause": "Glue job failed. See the SNS notification and etl_batch_history."
+    },
+    "Succeeded": {
+      "Type": "Succeed"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+%% Error handling
+flowchart TD
+  T[Trigger] -->|delivery fails 24h| DLQ[(DLQ)] --> AL1[Alarm -> SNS]
+  T --> SF[Step Functions]
+  SF -->|ConcurrentRunsExceeded| R1[Retry 60s x1.5, 12x] --> SF
+  SF --> G[Glue job]
+  G -->|connect error| R2[client retry 4x backoff]
+  G -->|LOCK_NOT_ACQUIRED| W[wait 300s, up to 6x] --> SF
+  G -->|row errors <= max_error_rate| OK[SUCCESS + etl_error_detail]
+  G -->|DATA_QUALITY / INPUT_CONTRACT / CONFIG / DATABASE| F[batch FAILED<br/>staging cleaned<br/>production untouched]
+  F --> N[SNS: SFN NotifyFailure + Glue State Change]
+  N --> OP[Operator: fix cause -> rerun same input<br/>force_rerun only for SUCCESS files]

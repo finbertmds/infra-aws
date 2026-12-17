@@ -1,0 +1,6 @@
+row_no,column,code
+2,kg_kaiage,INVALID_INTEGER
+3,dt_kaiage_ymd,INVALID_DATE
+4,,RECORD_LENGTH
+5,tm_kaiage_hms,PATTERN_MISMATCH
+6,cd_tenpo,PATTERN_MISMATCH

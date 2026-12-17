@@ -1,0 +1,44 @@
+{
+  "$schema": "../dataset.schema.json",
+  "dataset": "ms_calendar_tenpo",
+  "description": "店舗カレンダー (store calendar). CP932 CSV, incremental upsert. Ref: STG_POS_MS_CALENDAR_TENPO_TO_RDS.py",
+  "source": {
+    "prefix": "raw/ms_calendar_tenpo/",
+    "file_pattern": "^raw/ms_calendar_tenpo/MS_CALENDAR_TENPO_(?P<ts>[0-9]{14})\\.csv$",
+    "source_ts_format": "%Y%m%d%H%M%S",
+    "format": "delimited",
+    "encoding": "cp932",
+    "delimiter": ",",
+    "quotechar": "\"",
+    "header": false,
+    "expected_columns": 14,
+    "null_values": ["", "NULL"]
+  },
+  "target": {
+    "table": "ms_calendar_tenpo",
+    "load_mode": "UPSERT",
+    "primary_key": ["dt_eigyo_ymd", "cd_tenpo", "cd_tenpo_eda"]
+  },
+  "columns": [
+    {"name": "dt_eigyo_ymd", "index": 0, "type": "date", "format": "%Y%m%d", "required": true},
+    {"name": "cd_tenpo", "index": 1, "required": true, "length": 6, "pattern": "^[0-9]{5,6}$",
+     "transforms": [{"op": "trim"}, {"op": "lpad", "length": 5, "char": "0"}]},
+    {"name": "cd_tenpo_eda", "index": 2, "required": true, "length": 2, "default": "00",
+     "transforms": [{"op": "trim"}, {"op": "lpad", "length": 2, "char": "0"}]},
+    {"name": "kb_kyuten", "index": 3, "type": "int", "pattern": "^[01]$", "default": 0},
+    {"name": "kb_tenki_pm", "index": 4, "type": "int"},
+    {"name": "kb_tenki_am", "index": 5, "type": "int"},
+    {"name": "cd_youbi", "index": 6, "type": "int", "required": true, "pattern": "^[1-7]$"},
+    {"name": "nm_tenki_pm", "index": 7, "length": 200, "transforms": [{"op": "trim"}]},
+    {"name": "nm_tenki_am", "index": 8, "length": 200, "transforms": [{"op": "trim"}]},
+    {"name": "nm_youbi", "index": 9, "length": 200, "transforms": [{"op": "trim"}]},
+    {"name": "id_usr_create", "index": 10, "length": 30, "transforms": [{"op": "trim"}]},
+    {"name": "dt_create_ymd", "index": 11, "type": "date", "format": "%Y%m%d"},
+    {"name": "id_usr_lastup", "index": 12, "length": 30, "transforms": [{"op": "trim"}]},
+    {"name": "dt_lastup_ymd", "index": 13, "type": "date", "format": "%Y%m%d"}
+  ],
+  "dedupe": {"keep": "last", "on_duplicate": "keep"},
+  "validation": {"max_error_rate": 0.2, "max_error_rows_stored": 1000, "reject_empty_file": true, "min_rows": 1},
+  "runtime": {"type": "python_shell", "max_capacity": 0.0625, "timeout_minutes": 30, "max_concurrent_runs": 1},
+  "trigger": {"type": "event", "suffixes": [".csv"]}
+}

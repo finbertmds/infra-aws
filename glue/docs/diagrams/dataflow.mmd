@@ -1,0 +1,13 @@
+%% Data flow inside one batch
+flowchart LR
+  F[S3 object version] --> RD[Reader<br/>CSV/TSV/fixed/ZIP<br/>UTF-8 BOM / CP932]
+  RD --> RP[RowProcessor<br/>null, transforms, required,<br/>length, pattern, type, plugin]
+  RP -->|valid| STG[(stg_table<br/>batch_id,row_key)]
+  RP -->|invalid| ER[(etl_error_detail)] & ES3[s3 error/dataset/batch/errors.jsonl]
+  STG --> RC{reconcile<br/>count + sums}
+  RC -->|mismatch| FAIL[FAILED + cleanup]
+  RC -->|ok| PUB{load mode}
+  PUB -->|SNAPSHOT| SN[table_snapshot + pointer]
+  PUB -->|UPSERT| UP[target ON DUPLICATE KEY<br/>source_ts guard]
+  PUB -->|APPEND partition| AP[DELETE+INSERT per partition] --> AG[dm_sales_day]
+  SN & UP & AP --> OK[SUCCESS: cleanup staging,<br/>manifest processed/, copy archive/]

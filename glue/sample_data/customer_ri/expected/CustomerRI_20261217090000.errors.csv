@@ -1,0 +1,6 @@
+row_no,column,code
+102,card_number,PATTERN_MISMATCH
+103,last_purchase_date,INVALID_DATE
+104,point_balance,INVALID_INTEGER
+105,postal_code,PATTERN_MISMATCH
+106,phone_hash,INVALID_PHONE

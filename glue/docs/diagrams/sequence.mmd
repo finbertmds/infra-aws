@@ -1,0 +1,29 @@
+%% Batch execution sequence (event-driven)
+sequenceDiagram
+  autonumber
+  participant X as External system
+  participant S3 as S3 data bucket
+  participant EB as EventBridge
+  participant SF as Step Functions
+  participant G as Glue job
+  participant DB as TiDB
+  X->>S3: PutObject raw/ds/file (new version)
+  S3-->>EB: Object Created (key, version-id)
+  EB->>SF: StartExecution {dataset, job_name, key, version}
+  SF->>G: StartJobRun.sync (--S3_KEY, --S3_VERSION_ID)
+  G->>DB: acquire lease (etl_dataset_state)
+  G->>DB: register file version (etl_file_history)
+  alt already SUCCESS
+    G->>DB: batch SKIPPED
+  else new version
+    G->>DB: batch RUNNING (etl_batch_history)
+    G->>S3: GetObject(version)
+    G->>DB: INSERT stg_* (batch_id,row_key) ON DUPLICATE KEY
+    G->>DB: errors -> etl_error_detail
+    G->>DB: reconcile COUNT/SUM
+    G->>DB: publish (tx / chunks)
+    G->>DB: cleanup staging, batch SUCCESS, file SUCCESS
+    G->>S3: processed/manifest.json, archive/ copy
+  end
+  G->>DB: release lease
+  G-->>SF: SUCCEEDED
