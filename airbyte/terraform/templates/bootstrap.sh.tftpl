@@ -1,0 +1,285 @@
+#!/bin/bash
+# Airbyte lab node bootstrap (idempotent).
+#
+# Rendered by Terraform templatefile() twice from the same source (airbyte.tf):
+#   - mode "first-boot": EC2 user data, runs once on the first boot;
+#   - mode "configure":  SSM Command document, run by `lab.py configure`.
+# Terraform only interpolates the values below, values.yaml and the embedded
+# service script. Shell variables use the $NAME form.
+# No secrets here: Airbyte generates its own admin password and API client;
+# airbyte-lab-services copies them to SSM SecureString after the install.
+#
+# Persistence: Docker data-root and the abctl home are on the data volume, so
+# the kind cluster (etcd, images) and the Airbyte Postgres volume survive
+# stop/start and an instance replacement. The volume is formatted only when it
+# has no filesystem; abctl is re-run only when its version or values change.
+set -euo pipefail
+
+# shellcheck disable=SC2154 # values are injected by Terraform templatefile()
+MODE="${mode}"
+NODE_KEY="${node_key}"
+MOUNT_POINT="${mount_point}"
+REGION="${region}"
+ABCTL_VERSION="${abctl_version}"
+ABCTL_SHA256="${abctl_sha256}"
+CHART_VERSION="${chart_version}"
+AIRBYTE_PORT="${airbyte_port}"
+INGRESS_HOST="${ingress_host}"
+LOW_RESOURCE_MODE="${low_resource_mode}"
+SYNC_DRAIN_SECONDS="${sync_drain_seconds}"
+STOP_TIMEOUT="${stop_timeout}"
+CREDENTIALS_PREFIX="${credentials_prefix}"
+GUARD_MINUTES="${guard_minutes}"
+
+DISK_WAIT_SECONDS=600
+LOG_TAG="airbyte-lab-bootstrap"
+CONF_DIR=/etc/airbyte-lab
+ABCTL_HOME="$MOUNT_POINT/abctl-home"
+VALUES_FILE="$MOUNT_POINT/config/values.yaml"
+
+log() {
+  echo "[$LOG_TAG] $*"
+  logger -t "$LOG_TAG" -- "$*" || true
+}
+
+log "mode=$MODE node=$NODE_KEY mount=$MOUNT_POINT chart=$CHART_VERSION abctl=$ABCTL_VERSION"
+
+if [ "$MODE" = "first-boot" ]; then
+  hostnamectl set-hostname "$NODE_KEY" || log "warning: could not set hostname"
+  if [ "$GUARD_MINUTES" -gt 0 ]; then
+    shutdown -h "+$GUARD_MINUTES" "airbyte-lab first-boot guard: no session started" ||
+      log "warning: could not schedule the first-boot guard shutdown"
+    log "first-boot guard: OS shutdown in $GUARD_MINUTES minutes unless lab.py start runs"
+  fi
+fi
+
+systemctl enable --now amazon-ssm-agent.service >/dev/null 2>&1 || log "warning: could not enable amazon-ssm-agent"
+
+# --- Data volume -----------------------------------------------------------------------
+root_disk() {
+  local src
+  src=$(findmnt -no SOURCE /)
+  lsblk -no PKNAME "$src" 2>/dev/null | head -n1
+}
+
+find_data_disk() {
+  local root name model parts
+  root=$(root_disk)
+  for dev in /dev/sdf /dev/xvdf; do
+    if [ -b "$dev" ]; then
+      readlink -f "$dev"
+      return 0
+    fi
+  done
+  local found=""
+  local count=0
+  while read -r name model; do
+    [ "$name" = "$root" ] && continue
+    case "$model" in
+      *"Elastic Block Store"*) ;;
+      *) continue ;;
+    esac
+    parts=$(lsblk -nro TYPE "/dev/$name" | grep -c part || true)
+    [ "$parts" -eq 0 ] || continue
+    found="/dev/$name"
+    count=$((count + 1))
+  done < <(lsblk -dnro NAME,MODEL | sed 's/\\x20/ /g')
+  if [ "$count" -eq 1 ]; then
+    echo "$found"
+    return 0
+  fi
+  if [ "$count" -gt 1 ]; then
+    log "error: found $count candidate data disks, refusing to guess"
+    return 2
+  fi
+  return 1
+}
+
+if mountpoint -q "$MOUNT_POINT"; then
+  log "$MOUNT_POINT already mounted"
+else
+  data_disk=""
+  waited=0
+  while [ "$waited" -lt "$DISK_WAIT_SECONDS" ]; do
+    rc=0
+    data_disk=$(find_data_disk) || rc=$?
+    if [ "$rc" -eq 0 ] && [ -n "$data_disk" ]; then
+      break
+    fi
+    if [ "$rc" -eq 2 ]; then
+      exit 1
+    fi
+    sleep 5
+    waited=$((waited + 5))
+  done
+  if [ -z "$data_disk" ]; then
+    log "error: data volume not found after $DISK_WAIT_SECONDS seconds"
+    exit 1
+  fi
+  log "data disk: $data_disk"
+  if ! blkid -o value -s TYPE "$data_disk" >/dev/null 2>&1; then
+    log "no filesystem on $data_disk, creating xfs"
+    mkfs.xfs -q -L airbyte-data "$data_disk"
+    udevadm settle || true
+  else
+    log "$data_disk already has a filesystem; keeping its data"
+  fi
+  uuid=$(blkid -o value -s UUID "$data_disk")
+  fstype=$(blkid -o value -s TYPE "$data_disk")
+  if [ -z "$uuid" ] || [ -z "$fstype" ]; then
+    log "error: could not read filesystem UUID/type of $data_disk"
+    exit 1
+  fi
+  mkdir -p "$MOUNT_POINT"
+  if ! grep -q "UUID=$uuid" /etc/fstab; then
+    echo "UUID=$uuid $MOUNT_POINT $fstype defaults,noatime,nofail 0 2" >>/etc/fstab
+  fi
+  systemctl daemon-reload || true
+  mount "$MOUNT_POINT"
+fi
+mountpoint -q "$MOUNT_POINT" || {
+  log "error: $MOUNT_POINT is not mounted"
+  exit 1
+}
+install -d -m 0750 "$ABCTL_HOME" "$MOUNT_POINT/config" "$MOUNT_POINT/state" "$MOUNT_POINT/logs"
+install -d -m 0711 "$MOUNT_POINT/docker"
+
+# --- Docker (data-root on the data volume) ------------------------------------------
+install -d -m 0755 /etc/docker /etc/systemd/system/docker.service.d
+if [ ! -f /etc/docker/daemon.json ]; then
+  cat >/etc/docker/daemon.json <<EOF
+{
+  "data-root": "$MOUNT_POINT/docker",
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "50m", "max-file": "3" }
+}
+EOF
+elif ! grep -q "\"data-root\": \"$MOUNT_POINT/docker\"" /etc/docker/daemon.json; then
+  log "warning: /etc/docker/daemon.json has another data-root; leaving it unchanged"
+fi
+cat >/etc/systemd/system/docker.service.d/10-airbyte-lab.conf <<EOF
+[Unit]
+# Docker keeps the kind node and all images on the data volume.
+RequiresMountsFor=$MOUNT_POINT
+EOF
+
+# kind (abctl) recommends higher inotify limits.
+cat >/etc/sysctl.d/90-airbyte-lab.conf <<'EOF'
+fs.inotify.max_user_watches = 524288
+fs.inotify.max_user_instances = 512
+EOF
+sysctl --system >/dev/null 2>&1 || log "warning: sysctl reload failed"
+
+if ! command -v docker >/dev/null 2>&1; then
+  log "installing docker"
+  for attempt in 1 2 3; do
+    if dnf install -y -q docker; then
+      break
+    fi
+    log "dnf attempt $attempt failed"
+    sleep $((attempt * 15))
+  done
+  command -v docker >/dev/null 2>&1 || {
+    log "error: docker installation failed"
+    exit 1
+  }
+fi
+systemctl daemon-reload
+systemctl enable --now docker.service
+
+# --- abctl (pinned release, sha256 verified) ----------------------------------------
+current_abctl=$(/usr/local/bin/abctl version 2>/dev/null | grep -o 'v[0-9][0-9.]*' | head -n1 || true)
+if [ "$current_abctl" != "$ABCTL_VERSION" ]; then
+  log "installing abctl $ABCTL_VERSION (found: $${current_abctl:-none})"
+  work=$(mktemp -d)
+  tarball="$work/abctl-$ABCTL_VERSION-linux-amd64.tar.gz"
+  url="https://github.com/airbytehq/abctl/releases/download/$ABCTL_VERSION/abctl-$ABCTL_VERSION-linux-amd64.tar.gz"
+  downloaded=0
+  for attempt in 1 2 3; do
+    if curl -fsSL --retry 3 -o "$tarball" "$url"; then
+      downloaded=1
+      break
+    fi
+    sleep $((attempt * 10))
+  done
+  [ "$downloaded" -eq 1 ] || {
+    log "error: could not download $url"
+    exit 1
+  }
+  if ! echo "$ABCTL_SHA256  $tarball" | sha256sum -c - >/dev/null 2>&1; then
+    log "error: abctl checksum mismatch; refusing to install"
+    rm -rf "$work"
+    exit 1
+  fi
+  tar -xzf "$tarball" -C "$work"
+  install -m 0755 "$work/abctl-$ABCTL_VERSION-linux-amd64/abctl" /usr/local/bin/abctl
+  rm -rf "$work"
+fi
+
+# --- Files: values.yaml, env file, service script, systemd unit ------------------------
+install -d -m 0755 "$CONF_DIR"
+cat >"$VALUES_FILE.new" <<'AIRBYTE_LAB_VALUES_EOF'
+# Managed by Terraform (airbyte lab). Passed to abctl local install --values.
+${values_yaml}
+AIRBYTE_LAB_VALUES_EOF
+mv "$VALUES_FILE.new" "$VALUES_FILE"
+chmod 0640 "$VALUES_FILE"
+
+cat >"$CONF_DIR/airbyte.env" <<EOF
+# Managed by Terraform (airbyte lab bootstrap). Read by airbyte-lab-services; not sourced.
+DATA_MOUNT=$MOUNT_POINT
+ABCTL_HOME=$ABCTL_HOME
+CHART_VERSION=$CHART_VERSION
+PORT=$AIRBYTE_PORT
+INGRESS_HOST=$INGRESS_HOST
+LOW_RESOURCE_MODE=$LOW_RESOURCE_MODE
+VALUES_FILE=$VALUES_FILE
+SYNC_DRAIN_SECONDS=$SYNC_DRAIN_SECONDS
+STOP_TIMEOUT=$STOP_TIMEOUT
+CREDENTIALS_PREFIX=$CREDENTIALS_PREFIX
+REGION=$REGION
+EOF
+chmod 0644 "$CONF_DIR/airbyte.env"
+
+cat >/usr/local/bin/airbyte-lab-services.new <<'AIRBYTE_LAB_SERVICES_EOF'
+${services_script}
+AIRBYTE_LAB_SERVICES_EOF
+install -m 0755 /usr/local/bin/airbyte-lab-services.new /usr/local/bin/airbyte-lab-services
+rm -f /usr/local/bin/airbyte-lab-services.new
+
+cat >/etc/systemd/system/airbyte-lab.service <<EOF
+[Unit]
+Description=Airbyte (abctl, kind) lab
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+RequiresMountsFor=$MOUNT_POINT
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/airbyte-lab-services up
+ExecStop=/usr/local/bin/airbyte-lab-services down
+TimeoutStartSec=3600
+TimeoutStopSec=$((SYNC_DRAIN_SECONDS + STOP_TIMEOUT + 60))
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+# Enabled: Airbyte comes back after a reboot without manual steps.
+systemctl enable airbyte-lab.service >/dev/null
+
+# --- Start / apply ---------------------------------------------------------------------
+if [ "$MODE" = "first-boot" ]; then
+  # abctl install takes up to 30 minutes: run it in the unit, not in cloud-init.
+  systemctl start --no-block airbyte-lab.service
+  log "airbyte-lab.service started in the background (journalctl -u airbyte-lab)"
+elif systemctl is-active --quiet airbyte-lab.service; then
+  log "applying configuration: airbyte-lab-services up (re-installs only if version/values changed)"
+  /usr/local/bin/airbyte-lab-services up
+else
+  log "airbyte-lab.service is not running; the new configuration applies at the next lab.py start"
+fi
+
+log "bootstrap complete"

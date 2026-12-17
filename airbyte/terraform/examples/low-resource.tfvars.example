@@ -1,0 +1,7 @@
+# Cấu hình tiết kiệm: m6i.large (2 vCPU / 8 GiB) với abctl --low-resource-mode.
+# Khoảng một nửa chi phí EC2; không có Connector Builder; chỉ 1 sync tại một thời điểm.
+
+account_id        = "123456789012"
+instance_type     = "m6i.large"
+low_resource_mode = true
+max_sync_workers  = 1

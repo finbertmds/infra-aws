@@ -1,0 +1,148 @@
+schemaVersion: '0.3'
+description: >-
+  Stop the Airbyte lab: check the session id, stop Airbyte gracefully on the node
+  with a bounded timeout, then stop the EC2 instance (EBS volumes are kept).
+  Started by the session's EventBridge Scheduler schedule at the deadline and
+  by `scripts/lab.py stop`. Managed by Terraform (airbyte/terraform/lifecycle.tf).
+assumeRole: '{{ AutomationAssumeRole }}'
+parameters:
+  AutomationAssumeRole:
+    type: String
+    description: Role used by this automation.
+    default: '${automation_role_arn}'
+  SessionId:
+    type: String
+    description: >-
+      Session this stop belongs to. A schedule left over from an older session
+      does nothing while a newer session is active. "manual" always stops.
+    default: manual
+    allowedPattern: '^[A-Za-z0-9-]{1,64}$'
+mainSteps:
+  - name: CheckSession
+    description: >-
+      Decide whether to stop. Stop when SessionId is "manual", equals the current
+      session, or the session parameter cannot be read (fail safe). Skip only when
+      a different session is active and its deadline is still in the future.
+    action: aws:executeScript
+    timeoutSeconds: 60
+    isCritical: false
+    onFailure: step:GetControlState
+    inputs:
+      Runtime: python3.11
+      Handler: handler
+      InputPayload:
+        SessionId: '{{ SessionId }}'
+        ParameterName: '${session_parameter_name}'
+      Script: |-
+        import datetime
+        import json
+
+        import boto3
+
+
+        def handler(events, context):
+            sid = events.get("SessionId") or "manual"
+            if sid == "manual":
+                return {"proceed": True, "reason": "manual stop"}
+            try:
+                value = boto3.client("ssm").get_parameter(Name=events["ParameterName"])["Parameter"]["Value"]
+                session = json.loads(value)
+            except Exception as exc:  # fail safe: an unreadable session never blocks a stop
+                return {"proceed": True, "reason": "session parameter unreadable: " + str(exc)[:200]}
+            current = session.get("session_id")
+            if current == sid:
+                return {"proceed": True, "reason": "stop for current session " + sid}
+            if session.get("state") != "active":
+                return {"proceed": True, "reason": "no other active session (state=" + str(session.get("state")) + ")"}
+            try:
+                deadline = datetime.datetime.strptime(session["deadline"], "%Y-%m-%dT%H:%M:%SZ")
+                deadline = deadline.replace(tzinfo=datetime.timezone.utc)
+            except Exception:
+                return {"proceed": True, "reason": "active session has no valid deadline"}
+            if deadline > datetime.datetime.now(datetime.timezone.utc):
+                return {
+                    "proceed": False,
+                    "reason": "stale schedule for " + sid + "; session " + str(current) + " is active until " + session["deadline"],
+                }
+            return {"proceed": True, "reason": "session " + str(current) + " is past its deadline"}
+    outputs:
+      - Name: Proceed
+        Selector: $.Payload.proceed
+        Type: Boolean
+      - Name: Reason
+        Selector: $.Payload.reason
+        Type: String
+    nextStep: DecideStop
+
+  - name: DecideStop
+    action: aws:branch
+    inputs:
+      Choices:
+        - NextStep: SkipStaleSchedule
+          Variable: '{{ CheckSession.Proceed }}'
+          BooleanEquals: false
+      Default: GetControlState
+
+  - name: SkipStaleSchedule
+    description: A newer session is active; this schedule belongs to an old session.
+    action: aws:sleep
+    inputs:
+      Duration: PT1S
+    isEnd: true
+
+  - name: GetControlState
+    action: aws:executeAwsApi
+    timeoutSeconds: 60
+    isCritical: false
+    onFailure: step:StopInstances
+    inputs:
+      Service: ec2
+      Api: DescribeInstances
+      InstanceIds:
+        - '${control_instance_id}'
+    outputs:
+      - Name: State
+        Selector: $.Reservations[0].Instances[0].State.Name
+        Type: String
+    nextStep: ControlRunning
+
+  - name: ControlRunning
+    action: aws:branch
+    inputs:
+      Choices:
+        - NextStep: StopServices
+          Variable: '{{ GetControlState.State }}'
+          StringEquals: running
+      Default: StopInstances
+
+  - name: StopServices
+    description: >-
+      Stop Airbyte gracefully (systemctl stop -> docker stop, docker kill as a
+      last resort) with a bounded timeout. Failure or timeout never blocks
+      stopping the instance.
+    action: aws:runCommand
+    timeoutSeconds: ${service_stop_timeout_seconds + 180}
+    isCritical: false
+    onFailure: Continue
+    inputs:
+      DocumentName: AWS-RunShellScript
+      InstanceIds:
+        - '${control_instance_id}'
+      TimeoutSeconds: 120
+      Parameters:
+        executionTimeout:
+          - '${service_stop_timeout_seconds + 60}'
+        commands:
+          - 'if [ -x ${services_script} ]; then ${services_script} stop --timeout ${service_stop_timeout_seconds}; else echo "airbyte-lab-services not installed; skipping service stop"; fi'
+    nextStep: StopInstances
+
+  - name: StopInstances
+    description: Stop the lab instance (EBS volumes are kept), even if the Airbyte stop failed.
+    action: aws:changeInstanceState
+    timeoutSeconds: 900
+    maxAttempts: 3
+    onFailure: Abort
+    inputs:
+      InstanceIds: ${jsonencode(instance_ids)}
+      DesiredState: stopped
+    isEnd: true

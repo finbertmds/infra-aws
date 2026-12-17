@@ -1,0 +1,4 @@
+# Airbyte độc lập trong VPC riêng 10.44.0.0/16: thử connector với nguồn/đích ngoài
+# (SaaS, S3). Không có đường private tới TiDB lab hay Airflow lab.
+
+account_id = "123456789012"

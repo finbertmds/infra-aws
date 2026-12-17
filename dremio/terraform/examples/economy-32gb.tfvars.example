@@ -1,0 +1,7 @@
+# Cấu hình tiết kiệm: r6i.xlarge (4 vCPU / 32 GiB), khoảng một nửa chi phí EC2 so với
+# mặc định. Gấp 4 lần RAM của PoC (8 GB) nhưng dưới mức 64 GB Dremio khuyến nghị cho
+# executor: phù hợp SQL kiểm tra và tập dữ liệu nhỏ, không phù hợp truy vấn nặng.
+
+account_id     = "123456789012"
+instance_type  = "r6i.xlarge"
+data_volume_gb = 50

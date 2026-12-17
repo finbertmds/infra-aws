@@ -1,0 +1,41 @@
+# Sao chép thành lab.auto.tfvars rồi sửa giá trị (file *.tfvars bị .gitignore bỏ qua).
+#   Copy-Item terraform/lab.auto.tfvars.example terraform/lab.auto.tfvars
+
+# Bắt buộc: ID tài khoản AWS được phép triển khai (allowed_account_ids).
+account_id = "123456789012"
+
+# Tùy chọn: region và tiền tố tên. Mặc định ap-southeast-2 (cùng TiDB lab).
+# region = "ap-southeast-2"
+# name   = "airflow-lab"
+
+# Tùy chọn: máy. Mặc định m6i.large (2 vCPU / 8 GiB).
+# instance_type             = "m6i.large"
+# celery_worker_concurrency = 8
+# parallelism               = 16
+
+# Tùy chọn: version (ghim). airflow_image phải có tag <airflow_version>-python<python_version>.
+# airflow_version = "3.2.2"
+# python_version  = "3.12"
+# airflow_image   = "apache/airflow:3.2.2-python3.12@sha256:bbe58e3204d550ab98dbf738a42c0e6663c455357ecd0e2d1440ef9cb6a75f00"
+# extra_pip_requirements = [
+#   "apache-airflow-providers-airbyte==5.4.2",
+#   "apache-airflow-providers-amazon==9.29.0",
+#   "apache-airflow-providers-mysql==6.6.0",
+# ]
+
+# Tùy chọn: remote logging lên S3 (instance role). Mặc định true.
+# remote_logging = true
+
+# Tùy chọn: thời lượng phiên (phút). Mặc định 240.
+# session_duration_minutes = 240
+
+# --- Tích hợp (cùng subnet với Airbyte/TiDB/Dremio) --------------------------------------
+# existing_subnet_id                   = "subnet-0123456789abcdef0"   # tidb output subnet_id
+# airbyte_security_group_id            = "sg-0123456789abcdef0"       # airbyte output security_group_id
+# airbyte_api_url                      = "http://10.42.1.20:8000/api/public/v1"  # airbyte output airbyte_api_url
+# airbyte_credentials_parameter_prefix = "/airbyte-lab/airbyte-lab/credentials" # airbyte output
+# tidb_security_group_id               = "sg-0123456789abcdef0"       # tidb output security_group_id
+# dremio_security_group_id             = "sg-0123456789abcdef0"       # dremio output security_group_id
+# validation_s3_bucket_names           = ["airbyte-lab-destination-123456789012-ap-southeast-2"]
+
+# extra_tags = { Owner = "your-name" }

@@ -1,0 +1,20 @@
+# Airflow trong subnet chung (TiDB lab) cùng Airbyte, TiDB và Dremio.
+# Mọi giá trị lấy từ output của các stack khác (không đọc state của chúng):
+#   terraform -chdir=../tidb/terraform    output -raw subnet_id
+#   terraform -chdir=../tidb/terraform    output -raw security_group_id
+#   terraform -chdir=../airbyte/terraform output -raw security_group_id
+#   terraform -chdir=../airbyte/terraform output -raw airbyte_api_url
+#   terraform -chdir=../airbyte/terraform output -raw credentials_parameter_prefix
+#   terraform -chdir=../airbyte/terraform output -raw destination_bucket_name
+#   terraform -chdir=../dremio/terraform  output -raw security_group_id
+
+account_id = "123456789012"
+region     = "ap-southeast-2"
+
+existing_subnet_id                   = "subnet-0123456789abcdef0"
+airbyte_security_group_id            = "sg-0aaaaaaaaaaaaaaab"
+airbyte_api_url                      = "http://10.42.1.20:8000/api/public/v1"
+airbyte_credentials_parameter_prefix = "/airbyte-lab/airbyte-lab/credentials"
+tidb_security_group_id               = "sg-0aaaaaaaaaaaaaaac"
+dremio_security_group_id             = "sg-0aaaaaaaaaaaaaaad"
+validation_s3_bucket_names           = ["airbyte-lab-destination-123456789012-ap-southeast-2"]

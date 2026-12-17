@@ -1,0 +1,36 @@
+# Sao chép thành lab.auto.tfvars rồi sửa giá trị (file *.tfvars bị .gitignore bỏ qua).
+#   Copy-Item terraform/lab.auto.tfvars.example terraform/lab.auto.tfvars
+
+# Bắt buộc: ID tài khoản AWS được phép triển khai (allowed_account_ids).
+account_id = "123456789012"
+
+# Tùy chọn: region và tiền tố tên. Mặc định ap-southeast-2 (cùng TiDB lab).
+# region = "ap-southeast-2"
+# name   = "airbyte-lab"
+
+# Tùy chọn: máy. Mặc định m6i.xlarge (4 vCPU / 16 GiB). Airbyte cần >= 4 CPU / 8 GB.
+# instance_type     = "m6i.xlarge"
+# low_resource_mode = false   # true cho 2 vCPU / 8 GiB (không có Connector Builder)
+# max_sync_workers  = 2       # số sync chạy đồng thời
+
+# Tùy chọn: version (ghim). Chart V2 = version Airbyte platform.
+# airbyte_chart_version = "2.1.1"
+# abctl_version         = "v0.30.4"
+# abctl_sha256          = "bcd46d55d5e515fc2ccc92cd67d493825640c2977fb2d3dd81a5c965ef545534"
+
+# Tùy chọn: logs/state trên S3 (instanceProfile) như thiết kế; false = MinIO nội bộ trên EBS.
+# use_s3_storage = true
+
+# Tùy chọn: thời lượng phiên (phút) trước khi tự tắt. Mặc định 240.
+# session_duration_minutes = 240
+
+# --- Tích hợp: đặt Airbyte vào subnet TiDB lab (khuyến nghị khi dùng cả 4 hệ thống) ----
+# terraform -chdir=../tidb/terraform output -raw subnet_id
+# terraform -chdir=../tidb/terraform output -raw security_group_id
+# existing_subnet_id     = "subnet-0123456789abcdef0"
+# tidb_security_group_id = "sg-0123456789abcdef0"
+
+# Bucket có sẵn cho S3 source (chỉ đọc).
+# s3_source_bucket_names = ["stg-s3-dremio"]
+
+# extra_tags = { Owner = "your-name" }

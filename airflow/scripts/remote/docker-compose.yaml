@@ -1,0 +1,160 @@
+# Airflow lab Docker Compose stack, adapted from the official Airflow 3.2 Compose
+# file (https://airflow.apache.org/docs/apache-airflow/3.2.0/docker-compose.yaml):
+# CeleryExecutor + Redis + Postgres 16, FAB auth manager, api-server,
+# scheduler, dag-processor, triggerer, Celery worker.
+# Lab changes: pinned images (incl. a locally built image with pinned providers),
+# secrets from a 0600 env file instead of defaults, api-server published on
+# 127.0.0.1 only, data on the EBS data volume, no flower/airflow-cli services,
+# airflow-init only migrates the DB and creates the admin when missing.
+#
+# Installed to /airflow-data/compose/docker-compose.yaml by the bootstrap; the
+# ${...} values come from /airflow-data/compose/.env (no secrets) and the
+# secrets from AIRFLOW_LAB_SECRETS_ENV / AIRFLOW_LAB_POSTGRES_ENV.
+name: airflow-lab
+
+x-airflow-common: &airflow-common
+  image: ${AIRFLOW_LAB_IMAGE}
+  env_file:
+    - ${AIRFLOW_LAB_SECRETS_ENV}
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__PARALLELISM: ${AIRFLOW_LAB_PARALLELISM}
+    AIRFLOW__CELERY__BROKER_URL: redis://:@redis:6379/0
+    AIRFLOW__CELERY__WORKER_CONCURRENCY: ${AIRFLOW_LAB_WORKER_CONCURRENCY}
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__API_AUTH__JWT_ISSUER: airflow-lab
+    AIRFLOW__LOGGING__REMOTE_LOGGING: ${AIRFLOW_LAB_REMOTE_LOGGING}
+    AIRFLOW__LOGGING__REMOTE_BASE_LOG_FOLDER: ${AIRFLOW_LAB_REMOTE_BASE_LOG_FOLDER}
+    AIRFLOW__LOGGING__REMOTE_LOG_CONN_ID: aws_default
+    # Instance role credentials (no keys): only the region is configured.
+    AIRFLOW_CONN_AWS_DEFAULT: '{"conn_type": "aws", "extra": {"region_name": "${AIRFLOW_LAB_REGION}"}}'
+  volumes:
+    - ${AIRFLOW_LAB_DATA}/dags:/opt/airflow/dags
+    - ${AIRFLOW_LAB_DATA}/logs:/opt/airflow/logs
+    - ${AIRFLOW_LAB_DATA}/plugins:/opt/airflow/plugins
+    - ${AIRFLOW_LAB_DATA}/config:/opt/airflow/config
+  user: "50000:0"
+  restart: on-failure
+  depends_on: &airflow-common-depends-on
+    redis:
+      condition: service_healthy
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: ${AIRFLOW_LAB_POSTGRES_IMAGE}
+    env_file:
+      - ${AIRFLOW_LAB_POSTGRES_ENV}
+    volumes:
+      - ${AIRFLOW_LAB_DATA}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    stop_grace_period: ${AIRFLOW_LAB_STOP_TIMEOUT}s
+    restart: on-failure
+
+  redis:
+    image: ${AIRFLOW_LAB_REDIS_IMAGE}
+    # Broker only: queued messages are not persisted (tasks are rescheduled).
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    expose:
+      - 6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 30s
+      retries: 50
+      start_period: 30s
+    stop_grace_period: ${AIRFLOW_LAB_STOP_TIMEOUT}s
+    restart: on-failure
+
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: ${AIRFLOW_LAB_STOP_TIMEOUT}s
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: ${AIRFLOW_LAB_STOP_TIMEOUT}s
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: ${AIRFLOW_LAB_STOP_TIMEOUT}s
+
+  airflow-worker:
+    <<: *airflow-common
+    command: celery worker
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - 'celery --app airflow.providers.celery.executors.celery_executor.app inspect ping -d "celery@$${HOSTNAME}" || celery --app airflow.executors.celery_executor.app inspect ping -d "celery@$${HOSTNAME}"'
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    environment:
+      <<: *airflow-common-env
+      # Required for warm shutdown of Celery workers (official Compose file).
+      DUMB_INIT_SETSID: "0"
+    stop_grace_period: ${AIRFLOW_LAB_TASK_DRAIN}s
+
+  airflow-triggerer:
+    <<: *airflow-common
+    command: triggerer
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: ${AIRFLOW_LAB_STOP_TIMEOUT}s
+
+  # One-off: `docker compose run --rm airflow-init` (airflow-lab-services init).
+  # Migrates the metadata DB (idempotent) and creates the admin only if missing,
+  # so the admin password is never reset.
+  airflow-init:
+    <<: *airflow-common
+    profiles: ["init"]
+    restart: "no"
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -euo pipefail
+        airflow db migrate
+        if airflow users list --output plain 2>/dev/null | awk '{print $$2}' | grep -qx admin; then
+          echo "admin user exists; not touching it"
+        else
+          airflow users create --username admin --firstname Lab --lastname Admin \
+            --role Admin --email admin@example.invalid --password "$${_AIRFLOW_LAB_ADMIN_PASSWORD}"
+          echo "admin user created"
+        fi

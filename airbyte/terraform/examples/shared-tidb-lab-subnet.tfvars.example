@@ -1,0 +1,12 @@
+# Airbyte trong subnet của TiDB lab (cùng region) + một rule TCP 4000 vào SG TiDB lab.
+# Đây là cấu hình dùng cho Data Platform lab tích hợp (xem data-platform-docs/deployment-guide.md).
+# Lấy ID từ output của stack TiDB (không đọc state TiDB, không sửa code TiDB):
+#   terraform -chdir=../tidb/terraform output -raw subnet_id
+#   terraform -chdir=../tidb/terraform output -raw security_group_id
+
+account_id = "123456789012"
+region     = "ap-southeast-2"
+
+existing_subnet_id     = "subnet-0123456789abcdef0"
+tidb_security_group_id = "sg-0123456789abcdef0"
+tidb_sql_port          = 4000

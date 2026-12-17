@@ -1,0 +1,8 @@
+# Dremio độc lập ở Tokyo (ap-northeast-1), giống region của PoC và HLD.
+# VPC riêng 10.43.0.0/16, không kết nối TiDB lab (TiDB lab ở ap-southeast-2).
+# Kết nối TiDB thật của hệ thống cần VPC peering cross-account + rule trên NLB/TiProxy
+# phía TiDB: ngoài phạm vi stack này (xem docs/architecture.md, "Tích hợp TiDB").
+
+account_id = "123456789012"
+region     = "ap-northeast-1"
+name       = "dremio-tokyo"

@@ -1,0 +1,197 @@
+# Airflow lab trên AWS
+
+Chạy các lệnh từ thư mục `airflow/` (PowerShell; `cd airflow` từ gốc repository). Lệnh `python` là Python 3.9+.
+
+Stack Terraform độc lập này dựng **Apache Airflow 3.2.2 (CeleryExecutor) bằng Docker Compose trên 1 EC2**: api-server, scheduler, dag-processor, triggerer, Celery worker, Postgres 16, Redis 7.2. DAG lấy từ S3, log task đẩy lên S3, secret sinh trên node và lưu SSM SecureString, UI qua **SSM port forwarding**. Tự tắt sau **4 giờ**. Thiết kế: [PLAN.md](PLAN.md), [infra.md](infra.md), [docs/](docs/); tích hợp: [../data-platform-docs/MASTER_PLAN.md](../data-platform-docs/MASTER_PLAN.md).
+
+> **Trạng thái kiểm chứng.** Đã chạy cục bộ: `terraform validate`, `terraform test` (mock, 20 run), unit test Python (lifecycle, CLI, script node với binary giả, logic Airbyte job với API giả, cấu trúc DAG với stub Airflow), kiểm tra Compose bằng PyYAML, `bash -n`, ShellCheck. **Chưa chạy trên AWS; chưa import DAG bằng Airflow thật** (Airflow 3.2 không chạy trên Windows, máy không có Docker).
+
+## Kiến trúc
+
+| Thành phần | Mặc định |
+|---|---|
+| Node | 1 × `m6i.large` (2 vCPU / 8 GiB), AL2023, IMDSv2 hop 2, không key pair |
+| Airflow | 3.2.2, Python 3.12, image `apache/airflow:3.2.2-python3.12@sha256:bbe58e32…` + providers airbyte 5.4.2, amazon 9.29.0, mysql 6.6.0 (theo constraints 3.2.2), build trên node |
+| Executor | CeleryExecutor + Redis; auth manager FAB (user `admin`) |
+| Dữ liệu | EBS gp3 30 GiB `/airflow-data`: Postgres, DAG, log, secret (0600), Docker data-root |
+| S3 | `airflow-lab-dags-<account>-<region>` (DAG, versioning), `airflow-lab-logs-…` (remote log, 90d Glacier, 365d xóa) |
+| Mạng | VPC riêng `10.45.0.0/16` hoặc subnet chung (TiDB lab); SG không ingress; api-server bind `127.0.0.1:8080` |
+| Tích hợp | Connection `airbyte_default` tự tạo từ SSM (client Airbyte); rule SG tới Airbyte 8000, TiDB 4000, Dremio 9047/32010 (tùy chọn) |
+| Tự tắt | Scheduler → Automation `airflow-lab-stop`: dừng scheduler → drain worker → api-server → Redis/Postgres → `StopInstances` |
+
+Chi phí (Sydney): ≈ **$16.3/tháng** (4h × 20 ngày); ≈ **$6.1/tháng** khi stopped.
+
+## Yêu cầu
+
+Terraform ≥ 1.14, AWS CLI v2, Session Manager plugin, Python 3.9+. Người apply cần quyền VPC/EC2/EBS/IAM/S3/SSM/Scheduler; người vận hành: `operator_policy_json`.
+
+## Xác thực AWS
+
+```powershell
+$env:AWS_PROFILE = "<profile-cua-ban>"
+```
+
+```powershell
+aws sts get-caller-identity
+```
+
+## Cấu hình
+
+```powershell
+Copy-Item terraform/lab.auto.tfvars.example terraform/lab.auto.tfvars
+```
+
+Điền `account_id`. Tích hợp với Airbyte/TiDB/Dremio: xem `terraform/examples/integrated-data-platform.tfvars.example` và [../data-platform-docs/deployment-guide.md](../data-platform-docs/deployment-guide.md).
+
+## Terraform init, plan, apply
+
+```powershell
+terraform -chdir=terraform init
+```
+
+```powershell
+terraform -chdir=terraform plan -out=lab.tfplan
+```
+
+```powershell
+terraform -chdir=terraform apply lab.tfplan
+```
+
+Apply cũng upload DAG mẫu (`dags/`) lên bucket DAG. EC2 chạy ngay; lần đầu node build image và migrate DB (~10-15 phút) trong unit `airflow-lab.service`. Chạy ngay:
+
+```powershell
+python scripts/lab.py start
+```
+
+## Vận hành hằng ngày
+
+Start:
+
+```powershell
+python scripts/lab.py start
+```
+
+Stop:
+
+```powershell
+python scripts/lab.py stop
+```
+
+Check status:
+
+```powershell
+python scripts/lab.py status --health
+```
+
+| Việc | Lệnh |
+|---|---|
+| Log unit + container | `python scripts/lab.py logs --lines 200` |
+| Log bootstrap | `python scripts/lab.py logs --bootstrap` |
+| Health | `python scripts/lab.py health` |
+| Áp thay đổi Terraform (image, providers, settings) | `python scripts/lab.py configure` |
+
+## SSM port forwarding và Web UI
+
+```powershell
+python scripts/lab.py tunnel
+```
+
+Mở `http://localhost:8080`. REST API: `http://localhost:8080/api/v2`.
+
+## Lấy thông tin đăng nhập ban đầu an toàn
+
+User: `admin`. Mật khẩu sinh ngẫu nhiên trên node ở lần đầu, lưu SSM SecureString (không có trong state/log):
+
+```powershell
+aws ssm get-parameter --name /airflow-lab/airflow-lab/secrets/admin-password --with-decryption --query Parameter.Value --output text
+```
+
+Đổi mật khẩu trong UI (Security → Users). Bootstrap không bao giờ ghi đè admin đã có.
+
+## Kiểm tra application health
+
+```powershell
+python scripts/lab.py health
+```
+
+Kỳ vọng `health: OK (metadatabase and scheduler healthy)` và mọi service `running (healthy)`. Trong UI: chạy DAG `lab_health_check`.
+
+## Deploy DAG, Connection, Variables, trigger
+
+[docs/dag-development.md](docs/dag-development.md): deploy DAG lên S3, cấu hình `airbyte_default`, Variables, trigger, xem log task, scheduler, thêm provider, chạy DAG tích hợp mẫu. Kiểm chứng end-to-end: [../data-platform-docs/integration-guide.md](../data-platform-docs/integration-guide.md).
+
+## Kiểm tra persistence
+
+1. Tạo một Variable, chạy `lab_health_check`.
+2. `python scripts/lab.py stop` rồi `python scripts/lab.py start`.
+3. Kỳ vọng: đăng nhập bằng mật khẩu cũ; Variable, Connection (UI) và lịch sử DAG run còn; log `logs --bootstrap` không có “secret … generated” hay migrate lại.
+
+## Kiểm tra auto shutdown
+
+```powershell
+python scripts/lab.py start --duration-minutes 15
+```
+
+Sau 15-20 phút: `python scripts/lab.py status` → `stopped`, lịch `not found`. Lịch sử Automation: `airflow-lab-stop`.
+
+## Backup và recovery
+
+- Snapshot EBS khi đã stop: `aws ec2 create-snapshot --volume-id (terraform -chdir=terraform output -raw data_volume_id)`.
+- Secrets có bản sao SSM (`/airflow-lab/<name>/secrets/*`): nếu mất file trên EBS, node khôi phục từ SSM (không sinh mới, nên Fernet key không đổi).
+- DAG nằm trong S3 (versioning, bản cũ giữ 30 ngày); log task trong S3.
+
+## Troubleshooting
+
+[docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Terraform destroy
+
+Destroy Airflow **trước** Airbyte/Dremio/TiDB (stack này thêm rule vào SG của chúng).
+
+```powershell
+python scripts/lab.py stop
+```
+
+```powershell
+terraform -chdir=terraform destroy
+```
+
+Destroy xóa EBS data (metadata DB, secret files). Bucket còn object (DAG, log, phiên bản cũ) làm destroy lỗi trừ khi `bucket_force_destroy = true`. Tham số SSM `/airflow-lab/<name>/*` xóa thủ công.
+
+## Kiểm tra chi phí sau khi stop
+
+```powershell
+aws ec2 describe-instances --instance-ids (terraform -chdir=terraform output -raw instance_id) --query "Reservations[].Instances[].State.Name" --output text
+```
+
+```powershell
+aws ec2 describe-volumes --filters Name=tag:AirflowLabCluster,Values=airflow-lab --query "Volumes[].[VolumeId,Size,State]" --output table
+```
+
+Khi stopped chỉ còn EBS 60 GB (≈ $5.8/tháng) và S3.
+
+## Kiểm tra cục bộ (không gọi AWS)
+
+```powershell
+terraform -chdir=terraform fmt -check -recursive
+```
+
+```powershell
+terraform -chdir=terraform init -backend=false
+```
+
+```powershell
+terraform -chdir=terraform validate
+```
+
+```powershell
+terraform -chdir=terraform test
+```
+
+```powershell
+python -m unittest discover -s tests -t .
+```
+
+```powershell
+python tests/render_bootstrap.py render
+```

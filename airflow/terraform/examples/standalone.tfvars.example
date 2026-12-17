@@ -1,0 +1,4 @@
+# Airflow độc lập trong VPC riêng 10.45.0.0/16: phát triển/kiểm tra DAG không cần Airbyte.
+# DAG airbyte_sync sẽ thất bại ở bước check_airbyte cho đến khi có kết nối airbyte_default.
+
+account_id = "123456789012"

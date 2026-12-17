@@ -1,0 +1,49 @@
+# Sao chép thành lab.auto.tfvars rồi sửa giá trị (file *.tfvars bị .gitignore bỏ qua).
+#   cp terraform/lab.auto.tfvars.example terraform/lab.auto.tfvars
+
+# Bắt buộc: ID tài khoản AWS được phép triển khai (allowed_account_ids).
+account_id = "123456789012"
+
+# Tùy chọn: region và tiền tố tên tài nguyên. Mặc định ap-southeast-2 để có thể
+# đặt Dremio cùng VPC với TiDB lab. Tài liệu PoC/HLD dùng ap-northeast-1 (Tokyo):
+# xem examples/tokyo-standalone.tfvars.example.
+# region = "ap-southeast-2"
+# name   = "dremio-lab"
+
+# Tùy chọn: loại máy. Mặc định r6i.2xlarge (8 vCPU / 64 GiB). Tối thiểu 16 GiB RAM, x86_64.
+# PoC 8 GB đã gặp lỗi với truy vấn nặng; Dremio khuyến nghị executor 64-128 GB.
+# instance_type = "r6i.2xlarge"
+
+# Tùy chọn: ổ dữ liệu /dremio-data (metadata, reflection, job results, spill).
+# Tăng ổ đã tạo: đổi data_volume_gb rồi apply (EBS modify online), sau đó chạy
+#   xfs_growfs /dremio-data   (qua SSM, xem docs/troubleshooting.md)
+# data_volume_gb             = 100
+# data_volume_final_snapshot = false
+
+# Tùy chọn: bộ nhớ JVM cố định (MiB). Mặc định null = tự tính từ RAM mỗi lần start.
+# dremio_memory = { heap_mb = 16384, direct_mb = 40960 }
+
+# Tùy chọn: thời lượng phiên (phút) trước khi tự tắt. Mặc định 240 = 4 giờ.
+# session_duration_minutes = 240
+
+# --- Kết nối TiDB lab (cùng VPC) ------------------------------------------------------
+# Lấy giá trị từ output của stack TiDB (không đọc state TiDB, chỉ copy ID):
+#   terraform -chdir=../tidb/terraform output -raw subnet_id
+#   terraform -chdir=../tidb/terraform output -raw security_group_id
+# existing_subnet_id     = "subnet-0123456789abcdef0"
+# tidb_security_group_id = "sg-0123456789abcdef0"
+# tidb_sql_port          = 4000
+
+# --- S3 -------------------------------------------------------------------------------
+# create_lab_bucket      = true
+# lab_bucket_allow_write = false
+# s3_read_bucket_names   = ["stg-s3-dremio"]
+
+# --- Client trong mạng riêng (VPN, VPC peering, BI tool). Không dùng /0. -----------------
+# client_ingress_cidrs              = ["10.10.0.0/16"]
+# client_ingress_security_group_ids = ["sg-0123456789abcdef0"]
+
+# Tùy chọn: tag bổ sung cho mọi tài nguyên.
+# extra_tags = {
+#   Owner = "your-name"
+# }

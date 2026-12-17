@@ -1,0 +1,7 @@
+# Nhiều task đồng thời hơn: m6i.xlarge (4 vCPU / 16 GiB), gần với Worker t3a.xlarge của
+# thiết kế (詳細設計書 6.1). Tăng concurrency tương ứng.
+
+account_id                = "123456789012"
+instance_type             = "m6i.xlarge"
+celery_worker_concurrency = 16
+parallelism               = 32
