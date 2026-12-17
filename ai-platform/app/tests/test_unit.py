@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+
+import httpx
+import pytest
+
+from aiplatform import auth
+from aiplatform.api import sse_with_heartbeat
+from aiplatform.graph import classify, propose_job
+from aiplatform.jobs import JobError, validate_params
+from aiplatform.llm.base import normalize
+from aiplatform.llm.bedrock import BedrockChatModel
+from aiplatform.llm.fake import FakeChatModel
+from aiplatform.llm.openai_compat import OpenAICompatChatModel
+
+
+def test_token_roundtrip_and_tamper():
+    token = auth.issue_token("alice")
+    assert auth.verify_token(token) == "alice"
+    head, sig = token.rsplit(".", 1)
+    forged = head.replace(head.split(".")[1], auth._b64(b"bob")) + "." + sig
+    with pytest.raises(auth.AuthError):
+        auth.verify_token(forged)
+
+
+def test_token_expiry(monkeypatch):
+    token = auth.issue_token("alice", ttl_seconds=1)
+    monkeypatch.setattr(time, "time", lambda: 10**12)
+    with pytest.raises(auth.AuthError, match="expired"):
+        auth.verify_token(token)
+
+
+def test_bearer_header_required():
+    with pytest.raises(auth.AuthError):
+        auth.user_from_authorization(None)
+    assert auth.user_from_authorization("Bearer " + auth.issue_token("carol")) == "carol"
+
+
+@pytest.mark.parametrize("text,route", [
+    ("tạo báo cáo 3 ngày", "write"),
+    ("please create job catalog sync", "write"),
+    ("trạng thái job của tôi?", "read"),
+    ("xin chào", "chat"),
+])
+def test_classify(text, route):
+    assert classify(text) == route
+
+
+def test_propose_job():
+    assert propose_job("tạo báo cáo 3 ngày") == ("generate_report", {"period_days": 3})
+    assert propose_job("đồng bộ catalog")[0] == "catalog_sync"
+    assert propose_job("ingest tracking")[0] == "tracking_ingest"
+
+
+def test_validate_params():
+    assert validate_params("generate_report", {}) == {"period_days": 7}
+    with pytest.raises(JobError):
+        validate_params("generate_report", {"period_days": 500})
+    with pytest.raises(JobError):
+        validate_params("drop_tables", {})
+
+
+def test_normalize_alternates_roles():
+    out = normalize([
+        {"role": "assistant", "content": "hi"},
+        {"role": "user", "content": "a"},
+        {"role": "user", "content": "b"},
+        {"role": "assistant", "content": ""},
+    ])
+    assert out == [{"role": "user", "content": "a\n\nb"}]
+
+
+async def test_fake_model_is_deterministic():
+    m = FakeChatModel()
+    a = "".join([t async for t in m.stream("sys", [{"role": "user", "content": "x"}])])
+    b = "".join([t async for t in m.stream("sys", [{"role": "user", "content": "x"}])])
+    assert a == b and "x" in a
+
+
+class _StubBedrock:
+    def __init__(self):
+        self.request = None
+
+    def converse_stream(self, **kwargs):
+        self.request = kwargs
+        return {"stream": iter([
+            {"messageStart": {"role": "assistant"}},
+            {"contentBlockDelta": {"delta": {"text": "Xin "}}},
+            {"contentBlockDelta": {"delta": {"text": "chào"}}},
+            {"messageStop": {"stopReason": "end_turn"}},
+        ])}
+
+
+async def test_bedrock_converse_stream_request_shape():
+    stub = _StubBedrock()
+    model = BedrockChatModel("au.anthropic.claude-haiku-4-5-20251001-v1:0", "ap-southeast-2", client=stub)
+    text = "".join([t async for t in model.stream("be brief", [{"role": "user", "content": "hi"}])])
+    assert text == "Xin chào"
+    assert stub.request["modelId"].startswith("au.anthropic")
+    assert stub.request["system"] == [{"text": "be brief"}]
+    assert stub.request["messages"] == [{"role": "user", "content": [{"text": "hi"}]}]
+
+
+def test_bedrock_requires_model_id():
+    with pytest.raises(RuntimeError):
+        BedrockChatModel("", "ap-southeast-2", client=object())
+
+
+async def test_openai_compat_stream():
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["stream"] is True and body["messages"][0]["role"] == "system"
+        assert request.headers["authorization"] == "Bearer sk-test"
+        chunks = [{"choices": [{"delta": {"content": "Hel"}}]}, {"choices": [{"delta": {"content": "lo"}}]}]
+        sse = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+        return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+    model = OpenAICompatChatModel("https://example.test/v1", "sk-test", "m", transport=httpx.MockTransport(handler))
+    assert "".join([t async for t in model.stream("s", [{"role": "user", "content": "x"}])]) == "Hello"
+
+
+async def test_sse_heartbeat_and_cancel():
+    cancelled = asyncio.Event()
+
+    async def slow():
+        try:
+            yield "token", {"text": "a"}
+            await asyncio.sleep(10)
+            yield "token", {"text": "never"}
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    gen = sse_with_heartbeat(slow(), heartbeat=0.05)
+    first = await gen.__anext__()
+    assert first.startswith("event: token")
+    assert await gen.__anext__() == ": ping\n\n"
+    await gen.aclose()  # what Starlette does when the client disconnects
+    await asyncio.wait_for(cancelled.wait(), 1)

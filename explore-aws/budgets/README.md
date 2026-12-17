@@ -1,6 +1,6 @@
 # AWS cost guardrails
 
-Run the commands in this guide from the `budgets/` directory (`cd budgets` from the repository root).
+Run the commands in this guide from the `explore-aws/budgets/` directory (`cd explore-aws/budgets` from the repository root).
 
 This standalone Terraform stack manages one account-wide AWS Budgets cost budget, `monthly-cost-guardrail`. Its USD 20 monthly threshold measures costs before credits and refunds. AWS sends email alerts when actual cost exceeds USD 5, 10, 15, and 20, and when forecasted cost exceeds USD 20. AWS Budgets monitoring and notifications have an estimated incremental charge of USD 0 per month. The stack uses the alert-only budget and has no workload deployment or Render integration. [AWS Budgets pricing](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/) · [Terraform budget resource schema](https://registry.terraform.io/providers/hashicorp/aws/6.46.0/docs/resources/budgets_budget)
 

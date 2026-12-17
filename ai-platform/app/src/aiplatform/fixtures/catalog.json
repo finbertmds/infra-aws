@@ -1,0 +1,10 @@
+{
+  "source": "fixture",
+  "note": "Shape mirrors a trimmed Shopify Admin product variant (sku, title, price, inventory_quantity). Replace with the Shopify Admin API client in handlers/catalog.py when credentials exist.",
+  "items": [
+    {"sku": "TSHIRT-BLK-M", "title": "T-shirt black M", "price": "19.90", "inventory_quantity": 42},
+    {"sku": "TSHIRT-WHT-L", "title": "T-shirt white L", "price": "19.90", "inventory_quantity": 17},
+    {"sku": "MUG-LOGO", "title": "Logo mug", "price": "12.50", "inventory_quantity": 120},
+    {"sku": "CAP-NAVY", "title": "Navy cap", "price": "24.00", "inventory_quantity": 0}
+  ]
+}

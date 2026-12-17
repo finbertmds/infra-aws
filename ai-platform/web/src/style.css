@@ -1,0 +1,24 @@
+:root { font-family: system-ui, sans-serif; color: #1d232b; background: #f5f6f8; }
+body { margin: 0; }
+header { display: flex; gap: 1rem; align-items: center; padding: .75rem 1.25rem; background: #232f3e; color: #fff; }
+header h1 { font-size: 1.1rem; margin: 0 1rem 0 0; }
+header form { display: flex; gap: .4rem; }
+main { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; padding: 1rem; height: calc(100vh - 90px); }
+section { background: #fff; border-radius: 8px; padding: .75rem; display: flex; flex-direction: column; min-height: 0; }
+.bar { display: flex; gap: .5rem; align-items: center; margin-bottom: .5rem; }
+#messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: .4rem; }
+.msg { padding: .5rem .7rem; border-radius: 8px; max-width: 80%; white-space: pre-wrap; }
+.msg.user { align-self: flex-end; background: #dbeafe; }
+.msg.assistant { align-self: flex-start; background: #eef0f3; }
+.msg.error { border: 1px solid #c0392b; }
+#confirm { border: 1px solid #f59e0b; background: #fffbeb; border-radius: 8px; padding: .5rem; margin: .5rem 0; }
+#chat-form, #job-form { display: flex; gap: .4rem; margin-top: .5rem; }
+#chat-input { flex: 1; }
+input, select, button { font: inherit; padding: .35rem .6rem; }
+.status { margin-left: auto; font-size: .85rem; color: #6b7280; }
+.status.ok { color: #15803d; } .status.busy { color: #b45309; } .status.error { color: #b91c1c; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: .5rem; }
+td, th { text-align: left; padding: .25rem; border-bottom: 1px solid #eee; }
+tr { cursor: pointer; } tr.succeeded td:nth-child(2) { color: #15803d; } tr.failed td:nth-child(2) { color: #b91c1c; }
+#job-detail { font-size: .8rem; overflow: auto; flex: 1; background: #f8fafc; padding: .5rem; }
+@media (max-width: 800px) { main { grid-template-columns: 1fr; height: auto; } }

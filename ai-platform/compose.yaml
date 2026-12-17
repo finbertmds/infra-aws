@@ -1,0 +1,110 @@
+# Local runtime: PostgreSQL 17 + ElasticMQ (SQS API) + the shared image running
+# api / worker / catalog / tracking, nginx serving the SPA with the CloudFront
+# path contract. Ports, health path, commands and env names match Terraform.
+name: ai-platform
+
+x-app: &app
+  image: ai-platform-app:local
+  pull_policy: never   # built once by the migrate service
+  environment: &app-env
+    ENVIRONMENT: local
+    LOG_LEVEL: INFO
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_NAME: aiplatform
+    DB_USER: app_runtime
+    DB_PASSWORD: ${APP_DB_PASSWORD:?set in .env}
+    DB_SSLMODE: disable
+    AUTH_SECRET: ${AUTH_SECRET:?set in .env}
+    DEMO_AUTH: ${DEMO_AUTH:-true}
+    PUBLIC_BASE_URL: http://localhost:8080
+    LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+    BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
+    BEDROCK_REGION: ${BEDROCK_REGION:-ap-southeast-2}
+    AWS_REGION: ${AWS_REGION:-ap-southeast-2}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-local}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-local}
+    SQS_ENDPOINT_URL: http://elasticmq:9324
+    QUEUE_URL_REPORTS: http://elasticmq:9324/000000000000/reports
+    QUEUE_URL_CATALOG: http://elasticmq:9324/000000000000/catalog
+    QUEUE_URL_TRACKING: http://elasticmq:9324/000000000000/tracking
+    SSE_HEARTBEAT_SECONDS: "15"
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    elasticmq: { condition: service_started }
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: aiplatform
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d aiplatform"]
+      interval: 2s
+      retries: 30
+
+  elasticmq:
+    image: softwaremill/elasticmq-native:1.6.14
+    ports: ["9324:9324"]
+    volumes: [./local/elasticmq.conf:/opt/elasticmq.conf:ro]
+
+  # bootstrap-db then migrate, as the master user (RDS-managed secret on AWS).
+  migrate:
+    <<: *app
+    build: ./app
+    pull_policy: build
+    depends_on:
+      postgres: { condition: service_healthy }
+    entrypoint: ["sh", "-c", "aiplatform bootstrap-db && aiplatform migrate"]
+    environment:
+      <<: *app-env
+      MIGRATION_DB_USER: postgres
+      MIGRATION_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_USER: app_runtime
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    restart: "no"
+
+  api:
+    <<: *app
+    command: ["api"]
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 5s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: ["worker", "--queue", "reports"]
+
+  catalog:
+    <<: *app
+    command: ["catalog"]
+
+  tracking:
+    <<: *app
+    command: ["tracking"]
+
+  # One-off/scheduled commands: docker compose run --rm run-task reconcile-stuck-jobs
+  run-task:
+    <<: *app
+    entrypoint: ["aiplatform", "run-task"]
+    command: ["reconcile-stuck-jobs"]
+    profiles: ["tools"]
+    restart: "no"
+
+  web:
+    image: nginx:1.29-alpine
+    ports: ["8080:8080"]
+    volumes:
+      - ./web/dist:/usr/share/nginx/html:ro
+      - ./local/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:

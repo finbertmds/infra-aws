@@ -9,6 +9,8 @@ Mỗi bài là một cấu hình Terraform có state riêng. Chạy `apply` và 
 | [`dynamodb/`](dynamodb/main.tf) | Bảng on-demand có khóa phân vùng chuỗi `id` | Bảng `ACTIVE`, ghi và đọc một mục |
 | [`rds/`](rds/main.tf) | RDS PostgreSQL Single-AZ `db.t4g.micro` | DB instance `available` |
 
+Xem [hướng dẫn AWS Budgets](budgets/README.md) để thiết lập cảnh báo chi phí cho tài khoản dùng làm bài.
+
 ## Chuẩn bị
 
 Cài Terraform từ 1.14 đến trước 2.0, AWS CLI v2 và `curl`. Chọn profile của tài khoản dùng làm bài. Region mặc định là Sydney (`ap-southeast-2`). Dùng cùng giá trị `TF_VAR_aws_region` cho Terraform và lệnh kiểm tra AWS CLI.

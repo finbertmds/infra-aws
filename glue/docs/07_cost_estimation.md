@@ -122,4 +122,4 @@ Endpoint rẻ hơn hoặc ngang NAT, đồng thời giữ được toàn bộ tr
 5. **Storage**: với Large có thể bỏ bản archive (dùng S3 versioning + lifecycle của `raw/`), giúp tiết kiệm khoảng 50% S3. Nén file nguồn (gzip) cũng giảm cả S3 lẫn phí data processed.
 6. **Logs**: dev giữ 30 ngày; Spark UI tắt mặc định.
 7. **IMPORT INTO** (Large): ghi Parquet đã chuẩn hóa ra S3, rồi `IMPORT INTO` vào staging rỗng. Cách này giảm thời gian Spark ghi qua JDBC. Cần PoC.
-8. Gắn tag `Project/Environment` và đặt AWS Budgets cho project (repo đã có `budgets/`).
+8. Gắn tag `Project/Environment` và đặt AWS Budgets cho project theo [hướng dẫn trong repo](../../explore-aws/budgets/README.md).

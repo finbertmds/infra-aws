@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Platform</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>AI Platform</h1>
+      <form id="login">
+        <input id="user" placeholder="user id" autocomplete="username" required pattern="[A-Za-z0-9_.@-]+" />
+        <input id="token" placeholder="hoặc dán bearer token" />
+        <button>Đăng nhập</button>
+      </form>
+      <span id="whoami"></span>
+    </header>
+    <main>
+      <section class="chat">
+        <div class="bar">
+          <strong>Trợ lý</strong>
+          <button id="new-thread" type="button">Thread mới</button>
+          <span id="status" class="status">chưa kết nối</span>
+        </div>
+        <div id="messages" aria-live="polite"></div>
+        <div id="confirm" hidden>
+          <p id="confirm-text"></p>
+          <button id="approve" type="button">Xác nhận</button>
+          <button id="reject" type="button">Hủy</button>
+        </div>
+        <form id="chat-form">
+          <input id="chat-input" placeholder="Ví dụ: tạo báo cáo 3 ngày" autocomplete="off" required />
+          <button>Gửi</button>
+        </form>
+      </section>
+      <section class="jobs">
+        <div class="bar"><strong>Jobs</strong><button id="refresh" type="button">Làm mới</button></div>
+        <form id="job-form">
+          <select id="job-type">
+            <option value="generate_report">generate_report</option>
+            <option value="catalog_sync">catalog_sync</option>
+            <option value="tracking_ingest">tracking_ingest</option>
+          </select>
+          <button>Tạo job</button>
+        </form>
+        <table>
+          <thead><tr><th>Loại</th><th>Trạng thái</th><th>Tạo lúc</th></tr></thead>
+          <tbody id="jobs"></tbody>
+        </table>
+        <pre id="job-detail"></pre>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

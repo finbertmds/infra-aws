@@ -1,0 +1,36 @@
+# cp terraform.tfvars.example terraform.tfvars  (git-ignored)
+allowed_account_ids  = ["123456789012"]
+image_repository_url = "123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/aip/app"
+initial_image_digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+llm_provider     = "bedrock"
+bedrock_model_id = "au.anthropic.claude-haiku-4-5-20251001-v1:0"
+bedrock_resource_arns = [
+  "arn:aws:bedrock:ap-southeast-2:123456789012:inference-profile/au.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "arn:aws:bedrock:ap-southeast-2::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0",
+  "arn:aws:bedrock:ap-southeast-4::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0",
+]
+
+# Prod profile (enforced by preconditions): NAT per AZ, Multi-AZ RDS with
+# deletion protection + final snapshot, >= 2 API tasks, no demo login.
+nat_mode            = "per_az"
+interface_endpoints = ["bedrock-runtime", "ecr.api", "ecr.dkr", "logs", "secretsmanager", "sqs"]
+db = {
+  instance_class        = "db.t4g.small"
+  multi_az              = true
+  final_snapshot        = true
+  backup_retention_days = 14
+}
+deletion_protection = true
+api                 = { min_count = 2, max_count = 6 }
+demo_auth           = false
+
+# Optional custom domain (ACM in us-east-1 + Route 53 alias records)
+# domain_name    = "app.example.com"
+# hosted_zone_id = "Z0123456789ABCDEFGHIJ"
+# enable_landing      = true
+# landing_domain_name = "www.example.com"
+
+# Expose MCP through CloudFront only once tokens are issued to MCP clients.
+expose_mcp   = false
+alarm_emails = ["oncall@example.com"]

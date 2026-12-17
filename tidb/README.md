@@ -154,7 +154,7 @@ Giá on-demand Linux tại `ap-southeast-2`, lấy từ AWS Price List API ngày
 | Scheduler, SSM Automation, Parameter Store (standard), Session Manager | | Không đáng kể ở mức dùng lab |
 | NAT Gateway, load balancer | | Không dùng |
 
-Ví dụ 20 phiên 4 giờ mỗi tháng: ≈ 30.8 USD EC2/IPv4 + 19.2 USD EBS ≈ **50 USD/tháng**. Chỉ riêng EBS đã gần chạm ngưỡng 20 USD của [AWS Budgets guardrail](../budgets/README.md) trong repository này; điều chỉnh ngưỡng hoặc giảm ổ đĩa nếu cần.
+Ví dụ 20 phiên 4 giờ mỗi tháng: ≈ 30.8 USD EC2/IPv4 + 19.2 USD EBS ≈ **50 USD/tháng**. Chỉ riêng EBS đã gần chạm ngưỡng 20 USD của [AWS Budgets guardrail](../explore-aws/budgets/README.md) trong repository này; điều chỉnh ngưỡng hoặc giảm ổ đĩa nếu cần.
 
 Các khoản có thể phát sinh thêm: T3 mặc định ở chế độ *unlimited*, nên tải CPU cao kéo dài vượt credit sẽ tính thêm 0.05 USD/vCPU-giờ; snapshot EBS tính theo dung lượng thay đổi; bật TiFlash `r5.xlarge` thêm 0.302 USD/giờ và 120 GiB gp3. [EC2 pricing](https://aws.amazon.com/ec2/pricing/on-demand/) · [EBS pricing](https://aws.amazon.com/ebs/pricing/) · [Public IPv4 pricing](https://aws.amazon.com/vpc/pricing/)
 
