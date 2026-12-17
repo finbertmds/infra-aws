@@ -1,0 +1,9 @@
+# Sao chép thành terraform.tfvars và thay hai giá trị SSH trước khi chạy plan.
+# Tùy chọn loại máy x86_64, ví dụ t3.large nếu cần thêm RAM.
+instance_type = "t3.small"
+
+# Dùng IPv4 công khai của bạn, giữ nguyên /32.
+ssh_cidr = "0.0.0.0/32"
+
+# Dán toàn bộ một dòng từ kubernetes-lab.pub. Không dùng khóa riêng tư.
+ssh_public_key = "REPLACE_WITH_OPENSSH_PUBLIC_KEY"
