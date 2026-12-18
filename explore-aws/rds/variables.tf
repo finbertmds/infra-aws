@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "AWS Region for the lab resources."
   type        = string
-  default     = "ap-southeast-2"
+  default     = "ap-northeast-1"
 }
 
 variable "db_identifier" {

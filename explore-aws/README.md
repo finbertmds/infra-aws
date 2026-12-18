@@ -13,11 +13,11 @@ Xem [hướng dẫn AWS Budgets](budgets/README.md) để thiết lập cảnh b
 
 ## Chuẩn bị
 
-Cài Terraform từ 1.14 đến trước 2.0, AWS CLI v2 và `curl`. Chọn profile của tài khoản dùng làm bài. Region mặc định là Sydney (`ap-southeast-2`). Dùng cùng giá trị `TF_VAR_aws_region` cho Terraform và lệnh kiểm tra AWS CLI.
+Cài Terraform từ 1.14 đến trước 2.0, AWS CLI v2 và `curl`. Chọn profile của tài khoản dùng làm bài. Region mặc định là Sydney (`ap-northeast-1`). Dùng cùng giá trị `TF_VAR_aws_region` cho Terraform và lệnh kiểm tra AWS CLI.
 
 ```sh
 export AWS_PROFILE=default
-export TF_VAR_aws_region=ap-southeast-2
+export TF_VAR_aws_region=ap-northeast-1
 aws sts get-caller-identity --region "$TF_VAR_aws_region"
 ```
 
@@ -34,7 +34,7 @@ Xem tài khoản và nội dung plan trước khi đồng ý tạo tài nguyên.
 
 ## Kiểm tra và dọn dẹp
 
-Chạy các lệnh bên dưới từ thư mục của bài tương ứng. `terraform destroy` chỉ xử lý tài nguyên trong state của thư mục đó.
+Chạy các lệnh bên dưới từ thư mục của bài tương ứng. `terraform destroy -auto-approve` chỉ xử lý tài nguyên trong state của thư mục đó.
 
 ### EC2
 
@@ -44,7 +44,7 @@ Instance nằm trong subnet riêng. Security group không mở cổng vào và i
 instance_id=$(terraform output -raw instance_id)
 aws ec2 wait instance-running --instance-ids "$instance_id" --region "$TF_VAR_aws_region"
 aws ec2 describe-instances --instance-ids "$instance_id" --region "$TF_VAR_aws_region" --query 'Reservations[0].Instances[0].State.Name' --output text
-terraform destroy
+terraform destroy -auto-approve
 aws ec2 wait instance-terminated --instance-ids "$instance_id" --region "$TF_VAR_aws_region"
 ```
 
@@ -57,7 +57,7 @@ Function URL công khai và trả về một trang HTML tĩnh. Bất kỳ ai có
 ```sh
 url=$(terraform output -raw function_url)
 curl --fail --show-error --include "$url"
-terraform destroy
+terraform destroy -auto-approve
 ```
 
 ### DynamoDB
@@ -69,7 +69,7 @@ table_name=$(terraform output -raw table_name)
 aws dynamodb describe-table --table-name "$table_name" --region "$TF_VAR_aws_region" --query 'Table.TableStatus' --output text
 aws dynamodb put-item --table-name "$table_name" --region "$TF_VAR_aws_region" --item '{"id":{"S":"demo-1"},"message":{"S":"Xin chao DynamoDB"}}'
 aws dynamodb get-item --table-name "$table_name" --region "$TF_VAR_aws_region" --consistent-read --key '{"id":{"S":"demo-1"}}'
-terraform destroy
+terraform destroy -auto-approve
 ```
 
 ### RDS PostgreSQL
@@ -79,7 +79,7 @@ RDS lưu mật khẩu quản trị trong Secrets Manager. DB nằm trong VPC ri�
 ```sh
 db_id=$(terraform output -raw db_identifier)
 aws rds describe-db-instances --db-instance-identifier "$db_id" --region "$TF_VAR_aws_region" --query 'DBInstances[0].{status:DBInstanceStatus,public:PubliclyAccessible,endpoint:Endpoint.Address}'
-terraform destroy
+terraform destroy -auto-approve
 ```
 
 ## Đối chiếu Explore AWS

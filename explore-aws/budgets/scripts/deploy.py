@@ -14,7 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "terraform"
-REGION = "ap-southeast-2"
+REGION = "ap-northeast-1"
 BUDGET_TYPE = "aws_budgets_budget"
 MINIMUM_CREDITS = Decimal("20")
 
@@ -109,18 +109,51 @@ def terraform_credentials(profile):
     return fields
 
 
-def principal(profile, account):
+def profile_identity(profile):
     identity = object_response(aws(["sts", "get-caller-identity"], profile))
+    account = identity.get("Account")
     user_id = identity.get("UserId")
-    if identity.get("Account") != account or not isinstance(user_id, str) or not user_id:
-        raise Blocked(f"Profile {profile} did not verify against account {account}.")
+    if not isinstance(account, str) or not re.fullmatch(r"[0-9]{12}", account):
+        raise Blocked(f"Profile {profile} did not return a valid AWS account ID.")
     # STS appends a session name to the stable role ID for assumed roles.
-    return user_id.split(":", 1)[0]
+    principal = user_id.split(":", 1)[0] if isinstance(user_id, str) else ""
+    if not principal:
+        raise Blocked(f"Profile {profile} did not return a valid AWS principal.")
+    return account, principal
 
 
 def check_credits(profile, account):
     balance = verified_credits(aws(["freetier", "get-account-plan-state"], profile), account)
     print(f"AWS account {account} has an active Free plan and USD {balance} remaining.", flush=True)
+
+
+def state_path(account):
+    state = ROOT.parent / ".guardrail-state" / f"{account}.tfstate"
+    legacy = ROOT / "terraform.tfstate"
+    if legacy.is_file():
+        # Older deployments shared this path. Only its owning account may keep using it.
+        resources = object_response(legacy.read_text()).get("resources")
+        if resources != []:
+            try:
+                resource, = resources
+                instance, = resource["instances"]
+                owner = instance["attributes"]["account_id"]
+                valid = (
+                    resource["mode"] == "managed"
+                    and resource["type"] == BUDGET_TYPE
+                    and resource["name"] == "monthly"
+                    and re.fullmatch(r"[0-9]{12}", owner)
+                )
+            except (KeyError, TypeError, ValueError):
+                valid = False
+            if not valid:
+                raise Blocked("Could not identify the AWS account in terraform.tfstate.")
+            if owner == account:
+                if state.exists():
+                    raise Blocked(f"Found two Terraform state files for AWS account {account}.")
+                return legacy
+    state.parent.mkdir(mode=0o700, exist_ok=True)
+    return state
 
 
 def has_priced_changes(raw):
@@ -169,26 +202,26 @@ def confirm(digest):
     return input(f"Type APPLY {digest[:12]} to approve this plan: ") == f"APPLY {digest[:12]}"
 
 
-def deploy(account, monitor, planner, writer):
+def deploy(profile, expected_account=None):
     if not interactive():
         raise Blocked("Run this workflow in an interactive terminal.")
-    if not re.fullmatch(r"[0-9]{12}", account) or len({monitor, planner, writer}) != 3:
-        raise Blocked("Provide a 12-digit AWS account ID and three distinct profile names.")
+    if expected_account is not None and not re.fullmatch(r"[0-9]{12}", expected_account):
+        raise Blocked("Provide a 12-digit AWS account ID.")
 
     command(["terraform", "fmt", "-check", "-diff"])
     command(["terraform", "validate", "-no-color"])
-    monitor_id = principal(monitor, account)
-    planner_id = principal(planner, account)
-    if monitor_id == planner_id:
-        raise Blocked("The monitor and plan profiles use the same AWS principal.")
-    check_credits(monitor, account)
+    account, principal = profile_identity(profile)
+    if expected_account is not None and account != expected_account:
+        raise Blocked(f"Profile {profile} resolved to account {account}, expected {expected_account}.")
+    check_credits(profile, account)
+    state = state_path(account)
 
-    with tempfile.TemporaryDirectory(prefix=".guardrail-plan-", dir=ROOT) as directory:
+    with tempfile.TemporaryDirectory(prefix="aws-budget-plan-") as directory:
         plan = Path(directory) / "review.tfplan"
         command(
             ["terraform", "plan", "-input=false", "-no-color", "-lock-timeout=30s",
-             f"-var=account_id={account}", f"-out={plan}"],
-            profile=planner,
+             f"-var=account_id={account}", f"-state={state}", f"-out={plan}"],
+            profile=profile,
         )
         digest = hashlib.sha256(plan.read_bytes()).hexdigest()
         changed = has_priced_changes(command(["terraform", "show", "-json", str(plan)], capture=True))
@@ -203,28 +236,27 @@ def deploy(account, monitor, planner, writer):
             raise Blocked("The saved plan changed during review.")
         if not confirm(digest):
             raise Blocked("Explicit approval was not given.")
-        if principal(writer, account) in {monitor_id, planner_id}:
-            raise Blocked("The apply profile must use a separate AWS principal.")
-        check_credits(monitor, account)
+        if profile_identity(profile) != (account, principal):
+            raise Blocked(f"Profile {profile} changed AWS account or principal after review.")
+        check_credits(profile, account)
         if hashlib.sha256(plan.read_bytes()).hexdigest() != digest:
             raise Blocked("The saved plan changed after review.")
         command(
-            ["terraform", "apply", "-input=false", "-no-color", "-lock-timeout=30s", str(plan)],
-            profile=writer,
+            ["terraform", "apply", "-input=false", "-no-color", "-lock-timeout=30s",
+             f"-state={state}", str(plan)],
+            profile=profile,
         )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--account-id", required=True)
-    parser.add_argument("--monitor-profile", required=True)
-    parser.add_argument("--plan-profile", required=True)
-    parser.add_argument("--apply-profile", required=True)
+    parser.add_argument("--profile", default="default", help="AWS CLI profile (default: %(default)s)")
+    parser.add_argument("--account-id", help="Require the profile to resolve to this AWS account")
     args = parser.parse_args()
 
     os.umask(0o077)
     try:
-        deploy(args.account_id, args.monitor_profile, args.plan_profile, args.apply_profile)
+        deploy(args.profile, args.account_id)
     except (Blocked, subprocess.CalledProcessError, OSError, EOFError, KeyboardInterrupt) as error:
         print(f"Deployment stopped: {error or 'interrupted'}", file=sys.stderr)
         return 1

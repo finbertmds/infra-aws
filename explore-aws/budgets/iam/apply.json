@@ -2,7 +2,13 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "AllowRoleOperations",
+      "Sid": "AllowFreeTierPlanRead",
+      "Effect": "Allow",
+      "Action": "freetier:GetAccountPlanState",
+      "Resource": "*"
+    },
+    {
+      "Sid": "AllowBudgetOperations",
       "Effect": "Allow",
       "Action": [
         "budgets:ViewBudget",

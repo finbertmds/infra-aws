@@ -7,6 +7,7 @@ terraform.rc
 *.tfplan
 *.plan
 .guardrail-plan-*/
+.guardrail-state/
 crash.log
 crash.*.log
 *.tfvars
