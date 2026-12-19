@@ -1,0 +1,16 @@
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan-*
+*.tfvars
+*.tfvars.json
+backend.hcl
+crash.log
+crash.*.log
+.env
+.env.*
+
+!*.tfvars.example
+!backend.hcl.example
+!.env.example

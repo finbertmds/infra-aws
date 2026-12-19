@@ -15,5 +15,6 @@ This repository groups AWS configuration and local infrastructure by purpose. Ea
 | [`data-platform-docs/`](data-platform-docs/MASTER_PLAN.md) | Architecture, deployment, and integration guides for TiDB, Airbyte, Airflow, and Dremio |
 | [`dremio/`](dremio/README.md) | Dremio OSS lab on EC2 for SQL queries against TiDB and S3 |
 | [`glue/`](glue/README.md) | AWS Glue pipeline that validates and transforms S3 files before loading them into TiDB |
+| [`metabase/`](metabase/README.md) | Metabase OSS on ECS Fargate + RDS PostgreSQL in Tokyo, separate dev and prod Terraform roots with production guardrails and GitHub Actions OIDC deploys |
 
 Add future infrastructure settings in separate directories alongside the ones above.

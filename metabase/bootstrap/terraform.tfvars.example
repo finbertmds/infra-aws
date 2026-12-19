@@ -1,0 +1,21 @@
+# Copy to terraform.tfvars (git-ignored). Run once per AWS account.
+
+project_name = "metabase"
+aws_region   = "ap-northeast-1"
+
+# REQUIRED: replace with this account's ID.
+allowed_account_ids = ["111111111111"]
+
+# Single account (default decision D1): both environments.
+# Separate accounts: ["dev"] in the DEV account, ["prod"] in the PROD account.
+environments = ["dev", "prod"]
+
+github_repository           = "finbertmds/infra-aws"
+create_github_oidc_provider = true # false if the GitHub OIDC provider already exists in this account
+create_plan_role            = true
+
+# REQUIRED for prod decommissioning: IAM users/roles allowed to assume the break-glass role with MFA.
+breakglass_principal_arns = []
+
+# REQUIRED: replace.
+owner = "data-platform-team"

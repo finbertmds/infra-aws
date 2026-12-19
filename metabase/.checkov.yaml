@@ -1,0 +1,7 @@
+# Checkov configuration for metabase/. Every skipped check must carry a reason.
+framework:
+  - terraform
+download-external-modules: false
+skip-path:
+  - tests
+skip-check: []
