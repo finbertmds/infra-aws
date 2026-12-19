@@ -57,13 +57,10 @@ def object_response(raw):
     return data
 
 
-def verified_credits(raw, account):
-    data = object_response(raw)
-    if data.get("accountId") != account:
-        raise Blocked("The credit response is for a different AWS account.")
-    if data.get("accountPlanType") != "FREE" or data.get("accountPlanStatus") != "ACTIVE":
+def verified_credits(plan):
+    if plan.get("accountPlanStatus") != "ACTIVE":
         raise Blocked("AWS did not report an active Free plan.")
-    credits = data.get("accountPlanRemainingCredits")
+    credits = plan.get("accountPlanRemainingCredits")
     if not isinstance(credits, dict) or credits.get("unit") != "USD":
         raise Blocked("AWS did not report a remaining USD credit balance.")
     amount = credits.get("amount")
@@ -122,9 +119,22 @@ def profile_identity(profile):
     return account, principal
 
 
-def check_credits(profile, account):
-    balance = verified_credits(aws(["freetier", "get-account-plan-state"], profile), account)
+def check_credits(plan, account):
+    balance = verified_credits(plan)
     print(f"AWS account {account} has an active Free plan and USD {balance} remaining.", flush=True)
+
+
+def check_account_plan(profile, account):
+    plan = object_response(aws(["freetier", "get-account-plan-state"], profile))
+    if plan.get("accountId") != account:
+        raise Blocked("The plan response is for a different AWS account.")
+    plan_type = plan.get("accountPlanType")
+    if plan_type == "FREE":
+        check_credits(plan, account)
+    elif plan_type == "PAID":
+        print(f"AWS account {account} has a Paid plan. Skipping the Free Tier credit check.", flush=True)
+    else:
+        raise Blocked("AWS did not report a known account plan type.")
 
 
 def state_path(account):
@@ -213,7 +223,7 @@ def deploy(profile, expected_account=None):
     account, principal = profile_identity(profile)
     if expected_account is not None and account != expected_account:
         raise Blocked(f"Profile {profile} resolved to account {account}, expected {expected_account}.")
-    check_credits(profile, account)
+    check_account_plan(profile, account)
     state = state_path(account)
 
     with tempfile.TemporaryDirectory(prefix="aws-budget-plan-") as directory:
@@ -238,7 +248,7 @@ def deploy(profile, expected_account=None):
             raise Blocked("Explicit approval was not given.")
         if profile_identity(profile) != (account, principal):
             raise Blocked(f"Profile {profile} changed AWS account or principal after review.")
-        check_credits(profile, account)
+        check_account_plan(profile, account)
         if hashlib.sha256(plan.read_bytes()).hexdigest() != digest:
             raise Blocked("The saved plan changed after review.")
         command(

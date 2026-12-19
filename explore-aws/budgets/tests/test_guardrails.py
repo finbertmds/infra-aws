@@ -28,12 +28,10 @@ BUDGET = {
 
 class CreditTests(unittest.TestCase):
     def test_exact_minimum(self):
-        self.assertEqual(deploy.verified_credits(json.dumps(FREE), ACCOUNT), 20)
+        self.assertEqual(deploy.verified_credits(deploy.object_response(json.dumps(FREE))), 20)
 
     def test_unverified_and_ineligible_accounts(self):
         for key, value in [
-            ("accountId", "999999999999"),
-            ("accountPlanType", "PAID"),
             ("accountPlanStatus", "EXPIRED"),
             ("accountPlanRemainingCredits", None),
             ("accountPlanRemainingCredits", {"amount": 19.999, "unit": "USD"}),
@@ -43,9 +41,18 @@ class CreditTests(unittest.TestCase):
             ("accountPlanRemainingCredits", {"amount": float("inf"), "unit": "USD"}),
         ]:
             with self.subTest(key=key, value=value), self.assertRaises(deploy.Blocked):
-                deploy.verified_credits(json.dumps(dict(FREE, **{key: value})), ACCOUNT)
-        with self.assertRaises(deploy.Blocked):
-            deploy.verified_credits("not json", ACCOUNT)
+                plan = deploy.object_response(json.dumps(dict(FREE, **{key: value})))
+                deploy.verified_credits(plan)
+
+    def test_invalid_plan_lookup_is_blocked(self):
+        for response in [
+            "not json",
+            json.dumps({"accountId": ACCOUNT}),
+            json.dumps({"accountId": "999999999999", "accountPlanType": "PAID"}),
+        ]:
+            with self.subTest(response=response), patch.object(deploy, "aws", return_value=response):
+                with self.assertRaises(deploy.Blocked):
+                    deploy.check_account_plan(PROFILE, ACCOUNT)
 
 
 class CredentialHandoffTests(unittest.TestCase):
@@ -96,7 +103,8 @@ class CredentialHandoffTests(unittest.TestCase):
 class WorkflowTests(unittest.TestCase):
     def run_workflow(self, *, approval=True, second_balance=20, changes=None,
                      tamper=False, second_account=ACCOUNT, second_principal="role",
-                     expected_account=None, terminal=True, credit_error=False, complete=True):
+                     expected_account=None, terminal=True, credit_error=False, complete=True,
+                     plan_type="FREE"):
         calls = []
         plan_path = None
         state_arg = None
@@ -106,6 +114,8 @@ class WorkflowTests(unittest.TestCase):
             calls.append((tuple(map(str, args)), profile))
             if args[:3] == ["aws", "freetier", "get-account-plan-state"]:
                 self.assertEqual(profile, PROFILE)
+                if plan_type == "PAID":
+                    return json.dumps({"accountId": ACCOUNT, "accountPlanType": "PAID"})
                 response = copy.deepcopy(FREE)
                 count = sum(call[0][:2] == ("aws", "freetier") for call in calls)
                 if count == 2 and credit_error:
@@ -172,6 +182,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(blocked)
         self.assertEqual(calls[-2:], [("aws", "freetier"), ("terraform", "apply")])
         self.assertEqual(calls.count(("aws", "freetier")), 2)
+
+    def test_paid_account_applies_without_checking_credits(self):
+        with patch.object(deploy, "check_credits") as check:
+            blocked, calls = self.run_workflow(plan_type="PAID")
+        self.assertFalse(blocked)
+        self.assertEqual(calls[-1], ("terraform", "apply"))
+        check.assert_not_called()
 
     def test_declined_approval_stops_before_second_identity_check(self):
         blocked, calls = self.run_workflow(approval=False)
