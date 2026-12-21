@@ -5,6 +5,7 @@ This repository groups AWS configuration and local infrastructure by purpose. Ea
 | Directory | Purpose |
 | --- | --- |
 | [`kubernetes-lab/`](kubernetes-lab/README.md) | Minikube on EC2 in Sydney with automatic stop four hours after boot |
+| [`ec2-gpu-lab/`](ec2-gpu-lab/README.md) | Temporary GPU EC2 (g6.xlarge, NVIDIA L4, DLAMI) for one GPU lab at a time, first lab Qwen2.5-VL OCR, auto-stop four hours after boot |
 | [`iam-mfa/`](iam-mfa/README.md) | MFA enforcement policy and deployment script for IAM users |
 | [`tidb/`](tidb/README.md) | TiDB lab (1 PD + 1 TiKV + 1 TiDB on EC2) with time-boxed sessions and auto-stop |
 | [`gitlab/`](gitlab/HUONG-DAN.txt) | GitLab CE and GitLab Runner on Mac mini for private repositories and CI/CD over LAN |

@@ -1,0 +1,269 @@
+#cloud-config
+# Rendered by Terraform templatefile(). Bash "$${...}" below is escaped for templatefile.
+# All bootstrap output goes to /var/log/cloud-init-output.log.
+
+write_files:
+  # Auto-stop: power off 4 hours after OS boot. Enabled first thing in the bootstrap,
+  # then re-armed automatically on every boot through timers.target.
+  - path: /etc/systemd/system/gpu-lab-autostop.service
+    owner: root:root
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Power off the GPU lab instance (EC2 shutdown behavior = stop)
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/systemctl poweroff
+
+  - path: /etc/systemd/system/gpu-lab-autostop.timer
+    owner: root:root
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Power off the GPU lab 4 hours after boot
+
+      [Timer]
+      OnBootSec=4h
+      AccuracySec=1min
+      Unit=gpu-lab-autostop.service
+
+      [Install]
+      WantedBy=timers.target
+
+  - path: /etc/profile.d/gpu-lab.sh
+    owner: root:root
+    permissions: "0644"
+    content: |
+      # Hugging Face cache lives on the root EBS volume (not on the ephemeral instance store).
+      export HF_HOME="${hf_home}"
+
+  - path: /opt/gpu-lab/qwen-ocr/constraints.txt
+    owner: root:root
+    permissions: "0644"
+    content: |
+      torch==${qwen.torch_version}
+      torchvision==${qwen.torchvision_version}
+
+  - path: /opt/gpu-lab/qwen-ocr/requirements.txt
+    owner: root:root
+    permissions: "0644"
+    content: |
+      # Matches the imports in qwen-2.5VL-ocr/app.py: streamlit, torch, transformers, PIL, openai.
+      transformers==${qwen.transformers}
+      accelerate==${qwen.accelerate}
+      huggingface_hub==${qwen.huggingface_hub}
+      streamlit==${qwen.streamlit}
+      pillow==${qwen.pillow}
+      openai==${qwen.openai}
+
+  - path: /opt/gpu-lab/qwen-ocr/check_env.py
+    owner: root:root
+    permissions: "0644"
+    content: |
+      """Fail loudly if the Qwen OCR venv cannot use the GPU in BF16 with SDPA."""
+      import sys
+
+
+      def die(msg):
+          print(f"[gpu-lab] CHECK FAILED: {msg}", file=sys.stderr)
+          sys.exit(1)
+
+
+      import torch
+
+      print(f"python {sys.version.split()[0]} | torch {torch.__version__} | CUDA runtime {torch.version.cuda}")
+      if not torch.cuda.is_available():
+          die("torch.cuda.is_available() is False (driver/runtime mismatch?)")
+      free, total = torch.cuda.mem_get_info()
+      print(f"GPU {torch.cuda.get_device_name(0)} | VRAM total {total / 2**30:.1f} GiB, free {free / 2**30:.1f} GiB")
+      if not torch.cuda.is_bf16_supported():
+          die("GPU does not support BF16")
+      a = torch.randn(512, 512, device="cuda", dtype=torch.bfloat16)
+      (a @ a).float().sum().item()
+      q = torch.randn(1, 8, 256, 64, device="cuda", dtype=torch.bfloat16)
+      out = torch.nn.functional.scaled_dot_product_attention(q, q, q)
+      torch.cuda.synchronize()
+      if out.dtype != torch.bfloat16:
+          die("SDPA did not return BF16")
+      print("BF16 matmul + SDPA on CUDA: OK")
+
+      try:
+          import transformers
+          from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration  # noqa: F401
+      except Exception as exc:  # noqa: BLE001
+          die(f"cannot import Qwen2_5_VLForConditionalGeneration: {exc!r}")
+      import accelerate
+      import openai
+      import PIL
+      import streamlit
+
+      print(
+          f"transformers {transformers.__version__} | accelerate {accelerate.__version__} | "
+          f"streamlit {streamlit.__version__} | pillow {PIL.__version__} | openai {openai.__version__}"
+      )
+      print("Qwen2_5_VLForConditionalGeneration import: OK")
+
+  - path: /opt/gpu-lab/qwen-ocr/qwen_ocr_launch.py
+    owner: root:root
+    permissions: "0644"
+    content: |
+      """Run qwen-2.5VL-ocr/app.py unchanged, with a different attention backend.
+
+      app.py hardcodes attn_implementation="flash_attention_2" on CUDA. flash-attn is not
+      installed (it needs a long source build), so this wrapper forces PyTorch SDPA
+      (QWEN_ATTN_IMPL, default "sdpa"). The app itself already loads the model in BF16.
+      """
+      import os
+      import runpy
+      import sys
+      from pathlib import Path
+
+      from transformers import Qwen2_5_VLForConditionalGeneration as _Qwen
+
+      APP = Path(os.environ.get("QWEN_OCR_APP", "app.py")).resolve()
+      ATTN = os.environ.get("QWEN_ATTN_IMPL", "sdpa")
+
+      if not getattr(_Qwen, "_gpu_lab_patched", False):
+          _orig_from_pretrained = _Qwen.from_pretrained.__func__
+
+          def _from_pretrained(cls, *args, **kwargs):
+              kwargs["attn_implementation"] = ATTN
+              return _orig_from_pretrained(cls, *args, **kwargs)
+
+          _Qwen.from_pretrained = classmethod(_from_pretrained)
+          _Qwen._gpu_lab_patched = True
+          print(f"[gpu-lab] Qwen2_5_VLForConditionalGeneration.from_pretrained -> attn_implementation={ATTN}")
+
+      if str(APP.parent) not in sys.path:
+          sys.path.insert(0, str(APP.parent))
+      runpy.run_path(str(APP), run_name="__main__")
+
+  - path: /usr/local/bin/qwen-ocr-run
+    owner: root:root
+    permissions: "0755"
+    content: |
+      #!/usr/bin/env bash
+      # Start the Qwen OCR Streamlit app on 127.0.0.1:8501 (reach it through an SSH tunnel).
+      set -euo pipefail
+      if [ "$(id -u)" -eq 0 ]; then
+        echo "Run as ${lab_user}, not root." >&2
+        exit 1
+      fi
+      APP_DIR="$${QWEN_OCR_APP_DIR:-${qwen.app_dir}}"
+      export HF_HOME="$${HF_HOME:-${hf_home}}"
+      export QWEN_ATTN_IMPL="$${QWEN_ATTN_IMPL:-sdpa}"
+      export QWEN_OCR_APP="$APP_DIR/app.py"
+      if [ ! -f "$QWEN_OCR_APP" ]; then
+        echo "Missing $QWEN_OCR_APP. Clone the project into ~/labs first (see README), or set QWEN_OCR_APP_DIR." >&2
+        exit 1
+      fi
+      cd "$APP_DIR"
+      exec "${qwen.venv_dir}/bin/streamlit" run /opt/gpu-lab/qwen-ocr/qwen_ocr_launch.py \
+        --server.address 127.0.0.1 \
+        --server.port 8501 \
+        --server.headless true \
+        --server.fileWatcherType none \
+        --browser.gatherUsageStats false \
+        "$@"
+
+  - path: /usr/local/bin/gpu-lab-check
+    owner: root:root
+    permissions: "0755"
+    content: |
+      #!/usr/bin/env bash
+      # Re-run the environment checks at any time after SSH.
+      set -euo pipefail
+      cat /var/lib/gpu-lab/bootstrap.status 2>/dev/null || echo "bootstrap status: unknown"
+      nvidia-smi --query-gpu=name,driver_version,memory.total,memory.used --format=csv
+      HF_HOME="${hf_home}" "${qwen.venv_dir}/bin/python" /opt/gpu-lab/qwen-ocr/check_env.py
+      systemctl list-timers --all --no-pager gpu-lab-autostop.timer
+
+  - path: /opt/gpu-lab/bin/gpu-lab-bootstrap
+    owner: root:root
+    permissions: "0755"
+    content: |
+      #!/usr/bin/env bash
+      # First-boot bootstrap. Arms the auto-stop timer before anything slow or fallible.
+      set -Eeuo pipefail
+
+      LAB_USER="${lab_user}"
+      HF_HOME_DIR="${hf_home}"
+      VENV_DIR="${qwen.venv_dir}"
+      STATUS_DIR=/var/lib/gpu-lab
+      CURRENT_STEP="init"
+
+      mkdir -p "$STATUS_DIR"
+      log() { echo "[gpu-lab] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
+      step() {
+        CURRENT_STEP="$1"
+        log "STEP: $1"
+        echo "running: $1" >"$STATUS_DIR/bootstrap.status"
+      }
+      on_error() {
+        local rc=$?
+        echo "[gpu-lab] ERROR: bootstrap FAILED at step '$CURRENT_STEP' (exit $rc, line $1)" >&2
+        echo "failed: $CURRENT_STEP (exit $rc)" >"$STATUS_DIR/bootstrap.status"
+        echo "[gpu-lab] The auto-stop timer stays armed if it was enabled. Fix and re-run: sudo /opt/gpu-lab/bin/gpu-lab-bootstrap" >&2
+        exit "$rc"
+      }
+      trap 'on_error $LINENO' ERR
+      as_user() { sudo -u "$LAB_USER" -H env HF_HOME="$HF_HOME_DIR" "$@"; }
+
+      step "arm gpu-lab-autostop.timer (OnBootSec=4h)"
+      systemctl daemon-reload
+      systemctl enable --now gpu-lab-autostop.timer
+      systemctl is-active --quiet gpu-lab-autostop.timer
+      systemctl list-timers --all --no-pager gpu-lab-autostop.timer
+
+      step "check NVIDIA driver shipped with the DLAMI"
+      nvidia-smi
+      driver="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -n1 | tr -d ' ')"
+      major="$${driver%%.*}"
+      log "NVIDIA driver $driver"
+      if [ "$major" -lt ${qwen.min_driver_major} ]; then
+        echo "[gpu-lab] driver $driver is older than ${qwen.min_driver_major}, too old for torch ${qwen.torch_version}" >&2
+        false
+      fi
+
+      step "install system packages"
+      export DEBIAN_FRONTEND=noninteractive
+      apt_get() { apt-get -o Acquire::Retries=5 -o DPkg::Lock::Timeout=900 "$@"; }
+      apt_get update
+      apt_get install -y --no-install-recommends \
+        git rsync ca-certificates python3-venv python3-pip tmux fonts-noto-cjk
+
+      step "prepare lab directories"
+      install -d -o "$LAB_USER" -g "$LAB_USER" \
+        "/home/$LAB_USER/labs" "/home/$LAB_USER/venvs" "/home/$LAB_USER/gpu-lab" "$HF_HOME_DIR"
+      if [ "$(stat -c %d "$HF_HOME_DIR")" != "$(stat -c %d /)" ]; then
+        echo "[gpu-lab] $HF_HOME_DIR is not on the root EBS volume" >&2
+        false
+      fi
+
+      step "create Qwen OCR venv at $VENV_DIR"
+      if [ ! -x "$VENV_DIR/bin/python" ]; then
+        as_user python3 -m venv "$VENV_DIR"
+      fi
+      as_user "$VENV_DIR/bin/python" -m pip install --no-cache-dir --upgrade pip
+
+      step "install torch ${qwen.torch_version} / torchvision ${qwen.torchvision_version}"
+      as_user "$VENV_DIR/bin/pip" install --no-cache-dir \
+        --index-url "${qwen.torch_index_url}" \
+        "torch==${qwen.torch_version}" "torchvision==${qwen.torchvision_version}"
+
+      step "install Qwen OCR app dependencies"
+      as_user "$VENV_DIR/bin/pip" install --no-cache-dir \
+        -r /opt/gpu-lab/qwen-ocr/requirements.txt \
+        -c /opt/gpu-lab/qwen-ocr/constraints.txt
+      as_user "$VENV_DIR/bin/pip" check
+
+      step "verify CUDA, BF16, SDPA and Qwen2_5_VLForConditionalGeneration"
+      as_user "$VENV_DIR/bin/python" /opt/gpu-lab/qwen-ocr/check_env.py
+
+      echo "ok: $(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$STATUS_DIR/bootstrap.status"
+      df -h / "$HF_HOME_DIR" | sed 's/^/[gpu-lab] /'
+      log "GPU-LAB BOOTSTRAP OK. The model checkpoint is downloaded on the first app run, into $HF_HOME_DIR."
+
+runcmd:
+  - [/opt/gpu-lab/bin/gpu-lab-bootstrap]
