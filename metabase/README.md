@@ -50,7 +50,7 @@ cp environments/dev/backend.hcl.example environments/dev/backend.hcl
 cp environments/dev/terraform.tfvars.example environments/dev/terraform.tfvars
 ```
 
-Fill in every value marked `REQUIRED: replace`, then:
+Fill in every value marked `REQUIRED: replace`. The dev example manages application and ACM validation CNAMEs in Cloudflare; export `CLOUDFLARE_API_TOKEN` with DNS edit and zone read access to `finbert.ngo` before planning. See [Cloudflare setup](docs/deployment.md#cloudflare--external-dns). Set `dns_provider = "external"` to keep DNS manual instead. Then:
 
 ```bash
 make init ENV=dev
@@ -81,6 +81,39 @@ terraform init -backend-config=backend.hcl
 ```
 
 State keys are `metabase/dev/terraform.tfstate` and `metabase/prod/terraform.tfstate` in an encrypted, versioned S3 bucket with native lock files (`use_lockfile = true`).
+
+## Delete the DEV environment
+
+Run these commands from `metabase/`, using the AWS credentials for DEV and, when
+`dns_provider = "cloudflare"`, the same `CLOUDFLARE_API_TOKEN` used for deployment.
+
+To preview destruction without deleting resources:
+
+```bash
+make plan-destroy ENV=dev
+```
+
+To delete the environment:
+
+```bash
+make destroy ENV=dev
+```
+
+This generates and displays a fresh destruction plan, then asks you to type
+`destroy-metabase-dev`. After confirmation, it applies that exact saved plan.
+Entering anything else or closing standard input cancels the operation.
+
+**The current DEV settings delete RDS without a final snapshot
+(`rds_skip_final_snapshot = true`), so Metabase data is lost.** Export any data you
+need before destruction. The command also removes Terraform-managed Cloudflare
+application and ACM validation records, and the DEV ECR repository and images.
+KMS keys and Secrets Manager secrets enter their configured deletion waiting
+periods. The Cloudflare zone/domain and the separately managed bootstrap state
+bucket are retained.
+
+Both commands block `ENV=prod`. Follow the separate
+[production decommissioning procedure](docs/deployment.md#12-decommissioning-production)
+for production.
 
 ## Checks without AWS access
 

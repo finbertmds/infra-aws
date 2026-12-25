@@ -51,13 +51,13 @@ variable "hostname" {
 }
 
 variable "dns_provider" {
-  description = "DNS management: route53 creates records in AWS; external exports records to create in Cloudflare or another provider."
+  description = "DNS management: route53 creates AWS records; cloudflare creates application and ACM validation CNAMEs in the environment root; external exports records for manual creation."
   type        = string
   default     = "route53"
 
   validation {
-    condition     = contains(["route53", "external"], var.dns_provider)
-    error_message = "dns_provider must be route53 or external."
+    condition     = contains(["route53", "cloudflare", "external"], var.dns_provider)
+    error_message = "dns_provider must be route53, cloudflare or external."
   }
 }
 
@@ -71,4 +71,10 @@ variable "access_logs_bucket" {
   description = "S3 bucket for access logs. null disables them."
   type        = string
   default     = null
+}
+
+variable "cloudflare_validation_record_fqdns" {
+  description = "Cloudflare ACM validation record names, passed from the environment root to wait for DNS creation before validating the certificate."
+  type        = list(string)
+  default     = []
 }

@@ -113,7 +113,7 @@ Run `make validate ENV=dev`, `make scan ENV=dev`, `make plan ENV=dev` and `make 
 6. Run `scripts/smoke-test.sh` with the PROD URL and version.
 
 If state changes after planning, generate and review a new plan before applying.
-For external DNS, complete the ACM validation steps below before the full apply.
+For manually managed external DNS, complete the ACM validation steps below before the full apply. Cloudflare mode creates validation records automatically.
 
 ## 8. Metabase version upgrades
 
@@ -168,24 +168,65 @@ Keep the final snapshot and its KMS key for as long as the change ticket says. A
 
 ## Cloudflare / external DNS
 
-Set these inputs in `environments/dev/terraform.tfvars` (also shown in the dev example):
+For automatic application DNS and ACM validation, set these inputs in `environments/dev/terraform.tfvars`
+(also shown in the dev example):
 
 ```hcl
-dns_provider      = "external"
-route53_zone_name = null
-metabase_hostname = "metabase.finbert.ngo"
-acm_certificate_arn = null
+dns_provider         = "cloudflare"
+cloudflare_zone_name = "finbert.ngo"
+route53_zone_name    = null
+metabase_hostname    = "metabase.finbert.ngo"
+acm_certificate_arn  = null
 ```
 
-External mode skips all Route 53 lookups and records. Terraform still manages the
-ACM certificate and waits for DNS validation before creating the HTTPS listener.
-Cloudflare records are managed manually; no Cloudflare API token is required.
+Terraform looks up the existing Cloudflare zone by name and creates a DNS-only
+CNAME from `metabase.finbert.ngo` to the ALB DNS name. When
+`acm_certificate_arn = null`, it also requests the certificate, creates its
+validation CNAME in Cloudflare, waits for ACM to issue the certificate, then
+creates the HTTPS listener. A first deployment needs only one normal plan/apply;
+no targeted certificate bootstrap or manual DNS step is needed in Cloudflare mode.
 
-For the first deployment with a new certificate, create only the certificate and
-read its validation records before applying the full stack:
+Create a [Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)
+with `Zone:DNS:Edit` and `Zone:Zone:Read`, restricted to `finbert.ngo`. Export it as
+`CLOUDFLARE_API_TOKEN` in your shell. The provider reads it directly from the
+environment; do not put it in tfvars or commit it. Then run from `metabase/`:
 
 ```bash
-cd metabase
+make init ENV=dev
+make plan ENV=dev
+make apply ENV=dev
+```
+
+For a deployment created before DNS automation, import any existing application
+or ACM validation record before applying so Terraform takes ownership of it.
+Use each record's Zone ID and DNS Record ID from Cloudflare:
+
+```bash
+terraform -chdir=environments/dev import 'cloudflare_dns_record.metabase[0]' '<zone_id>/<application_record_id>'
+terraform -chdir=environments/dev import 'cloudflare_dns_record.acm_validation[0]' '<zone_id>/<validation_record_id>'
+```
+
+Only import records that already exist. Keep the ACM validation CNAME for
+automatic certificate renewal. After import, review a fresh plan before applying.
+If `acm_certificate_arn` references an existing certificate, Terraform manages
+only the application CNAME and leaves that certificate's validation DNS outside
+this stack.
+
+Use `dns_provider = "external"` and `cloudflare_zone_name = null` to manage the
+application CNAME manually instead. This mode needs no Cloudflare token; use
+`terraform -chdir=environments/dev output -json external_dns_record` to read the
+name and target. With `dns_provider = "route53"`, the Route 53 zone is required
+and Terraform does not call Cloudflare.
+
+### Manual ACM certificate validation (external mode only)
+
+This section is only for `dns_provider = "external"`. Cloudflare mode creates
+validation DNS automatically. Both modes skip Route 53. If the certificate is
+already validated, skip this section. For a new certificate with manually managed
+DNS, create only the certificate and read its validation records before applying
+the full stack:
+
+```bash
 terraform -chdir=environments/dev plan -target=module.stack.module.alb.aws_acm_certificate.this -out=tfplan-acm-dev
 terraform -chdir=environments/dev apply tfplan-acm-dev
 terraform -chdir=environments/dev output -json acm_dns_validation_records
@@ -194,24 +235,19 @@ terraform -chdir=environments/dev output -json acm_dns_validation_records
 Create every returned validation CNAME in the Cloudflare zone `finbert.ngo`, with
 proxy status **DNS only**. Keep these records for ACM renewal. If a valid ACM
 certificate covering the hostname already exists in `aws_region`, set its ARN in
-`acm_certificate_arn` and skip the certificate bootstrap above.
+`acm_certificate_arn` and skip the certificate bootstrap above. Then generate a
+fresh full plan and deploy using the Makefile commands above.
 
-Then generate a fresh full plan and deploy:
+### DNS proxy and ingress
 
-```bash
-make plan ENV=dev
-make apply ENV=dev
-terraform -chdir=environments/dev output -json external_dns_record
-```
-
-Create the returned application CNAME in Cloudflare (`metabase` pointing to the
-ALB DNS name). Use **DNS only** with the current office/VPN ingress allowlist.
-With the Cloudflare proxy enabled, the ALB sees Cloudflare source IPs instead;
-configure the allowed Cloudflare IP ranges and Cloudflare SSL mode **Full (strict)**
-before enabling the proxy. Do not open ingress to the whole internet to work
-around the allowlist.
+The automatic application record uses **DNS only** with the current office/VPN
+ALB ingress allowlist. With the Cloudflare proxy enabled, the ALB sees Cloudflare
+source IPs instead; configure the allowed Cloudflare IP ranges and Cloudflare SSL
+mode **Full (strict)** before enabling the proxy. The current Terraform resource
+keeps proxying disabled.
 
 CIDRs must use network addresses: `153.242.169.0/24` allows the specified /24;
 `153.242.169.1/32` allows only that individual IP. `153.242.169.1/24` is invalid.
 
-References: [ACM DNS validation](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html).
+References: [ACM DNS validation](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html),
+[Cloudflare DNS record resource](https://registry.terraform.io/providers/cloudflare/cloudflare/latest/docs/resources/dns_record).

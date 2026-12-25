@@ -85,8 +85,12 @@ resource "aws_route53_record" "validation" {
 resource "aws_acm_certificate_validation" "this" {
   count = local.create_certificate ? 1 : 0
 
-  certificate_arn         = aws_acm_certificate.this[0].arn
-  validation_record_fqdns = local.manage_route53 ? [for r in aws_route53_record.validation : r.fqdn] : [for o in aws_acm_certificate.this[0].domain_validation_options : o.resource_record_name]
+  certificate_arn = aws_acm_certificate.this[0].arn
+  validation_record_fqdns = (
+    local.manage_route53 ? [for r in aws_route53_record.validation : r.fqdn] :
+    var.dns_provider == "cloudflare" ? var.cloudflare_validation_record_fqdns :
+    [for o in aws_acm_certificate.this[0].domain_validation_options : o.resource_record_name]
+  )
 }
 
 resource "aws_lb_listener" "https" {

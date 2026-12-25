@@ -1,3 +1,8 @@
+mock_provider "cloudflare" {
+  source          = "../../tests/cloudflare_mocks"
+  override_during = plan
+}
+
 # Offline checks for the dev root. Providers are mocked.
 
 mock_provider "aws" {
@@ -175,5 +180,139 @@ run "allows_single_ipv4_host" {
 
   variables {
     alb_ingress_cidrs = ["153.242.169.1/32"]
+  }
+}
+
+run "cloudflare_manages_application_cname" {
+  command = plan
+
+  variables {
+    dns_provider         = "cloudflare"
+    cloudflare_zone_name = "finbert.ngo"
+    route53_zone_name    = null
+    metabase_hostname    = "metabase.finbert.ngo"
+  }
+
+  assert {
+    condition     = cloudflare_dns_record.metabase[0].name == "metabase.finbert.ngo" && cloudflare_dns_record.metabase[0].type == "CNAME"
+    error_message = "Cloudflare must manage the application CNAME."
+  }
+
+  assert {
+    condition     = cloudflare_dns_record.metabase[0].content == module.stack.alb_dns_name && cloudflare_dns_record.metabase[0].zone_id == "023e105f4ecef8ad9ca31a8372d0c353"
+    error_message = "The CNAME must point at the ALB in the selected Cloudflare zone."
+  }
+
+  assert {
+    condition     = cloudflare_dns_record.metabase[0].proxied == false && cloudflare_dns_record.metabase[0].ttl == 1
+    error_message = "Cloudflare must use DNS only and automatic TTL for the ALB allowlist."
+  }
+}
+
+run "external_dns_stays_manual" {
+  command = plan
+
+  variables {
+    dns_provider         = "external"
+    cloudflare_zone_name = null
+    route53_zone_name    = null
+  }
+
+  assert {
+    condition     = length(cloudflare_dns_record.metabase) == 0 && length(cloudflare_dns_record.acm_validation) == 0 && length(data.cloudflare_zone.this) == 0
+    error_message = "External mode must not call Cloudflare or manage records."
+  }
+}
+
+run "route53_does_not_use_cloudflare" {
+  command = plan
+
+  assert {
+    condition     = length(cloudflare_dns_record.metabase) == 0 && length(cloudflare_dns_record.acm_validation) == 0 && length(data.cloudflare_zone.this) == 0
+    error_message = "Route 53 mode must not call Cloudflare or manage records."
+  }
+}
+
+run "rejects_cloudflare_without_zone" {
+  command = plan
+
+  variables {
+    dns_provider         = "cloudflare"
+    cloudflare_zone_name = null
+  }
+
+  expect_failures = [var.cloudflare_zone_name]
+}
+
+run "rejects_hostname_outside_cloudflare_zone" {
+  command = plan
+
+  variables {
+    dns_provider         = "cloudflare"
+    cloudflare_zone_name = "finbert.ngo"
+    metabase_hostname    = "metabase.other.org"
+  }
+
+  expect_failures = [var.metabase_hostname]
+}
+
+run "cloudflare_creates_acm_validation_cname" {
+  command = plan
+
+  variables {
+    dns_provider         = "cloudflare"
+    cloudflare_zone_name = "finbert.ngo"
+    route53_zone_name    = null
+    metabase_hostname    = "metabase.finbert.ngo"
+  }
+
+  assert {
+    condition     = cloudflare_dns_record.acm_validation[0].name == "_x.metabase.example.com" && cloudflare_dns_record.acm_validation[0].content == "_y.acm-validations.aws"
+    error_message = "Cloudflare must create the validation name/value returned by ACM, without trailing dots."
+  }
+
+  assert {
+    condition     = cloudflare_dns_record.acm_validation[0].type == "CNAME" && !cloudflare_dns_record.acm_validation[0].proxied && cloudflare_dns_record.acm_validation[0].ttl == 1
+    error_message = "ACM validation must use a DNS-only CNAME with automatic TTL."
+  }
+}
+
+run "first_cloudflare_plan_with_unknown_acm_records" {
+  command = plan
+
+  variables {
+    dns_provider         = "cloudflare"
+    cloudflare_zone_name = "finbert.ngo"
+    route53_zone_name    = null
+    metabase_hostname    = "metabase.finbert.ngo"
+  }
+
+  # Unlike the normal mocks, keep certificate attributes unknown until apply,
+  # matching a fresh ACM request on the first deployment.
+  override_resource {
+    target          = module.stack.module.alb.aws_acm_certificate.this[0]
+    override_during = apply
+  }
+
+  assert {
+    condition     = length(cloudflare_dns_record.acm_validation) == 1
+    error_message = "The first plan must schedule validation DNS even when ACM record values are unknown."
+  }
+}
+
+run "existing_acm_certificate_needs_no_validation_cname" {
+  command = plan
+
+  variables {
+    dns_provider         = "cloudflare"
+    cloudflare_zone_name = "finbert.ngo"
+    route53_zone_name    = null
+    metabase_hostname    = "metabase.finbert.ngo"
+    acm_certificate_arn  = "arn:aws:acm:ap-northeast-1:111111111111:certificate/00000000-0000-0000-0000-000000000000"
+  }
+
+  assert {
+    condition     = length(cloudflare_dns_record.acm_validation) == 0 && length(cloudflare_dns_record.metabase) == 1
+    error_message = "An existing ACM certificate must create only the application CNAME."
   }
 }

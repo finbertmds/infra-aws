@@ -30,8 +30,8 @@ allowed_account_ids = ["111111111111"]
 # Networking
 # -----------------------------------------------------------------------------
 # Check for overlap with VPN, Direct Connect and peered networks before the first apply.
-vpc_cidr                    = "10.20.0.0/16"
-az_count                    = 2
+vpc_cidr = "10.20.0.0/16"
+az_count = 2
 # AZ IDs are the same physical zones in every account. apne1-az4 / apne1-az1 are
 # ap-northeast-1a / ap-northeast-1c in the account checked on 2026-12-19.
 # Change these when aws_region changes: aws ec2 describe-availability-zones
@@ -100,7 +100,7 @@ rds_deletion_protection   = true
 rds_skip_final_snapshot   = false
 rds_performance_insights  = true
 rds_monitoring_interval   = 60 # Enhanced Monitoring seconds; 0 = off
-rds_password_version      = 1 # Increment to rotate the DB password.
+rds_password_version      = 1  # Increment to rotate the DB password.
 
 # -----------------------------------------------------------------------------
 # ALB
@@ -114,10 +114,11 @@ log_bucket_retention_days = 365
 # DNS and TLS
 # -----------------------------------------------------------------------------
 # REQUIRED: replace with an existing public hosted zone in this account.
-dns_provider        = "route53" # external for Cloudflare; see docs/deployment.md
-route53_zone_name   = "example.com"
-acm_certificate_arn = null # null = issue a DNS-validated certificate
-alb_ssl_policy      = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+dns_provider         = "route53" # cloudflare for automatic application DNS; external for manual DNS
+cloudflare_zone_name = null      # Set the existing zone name when dns_provider = "cloudflare"
+route53_zone_name    = "example.com"
+acm_certificate_arn  = null # null = issue a DNS-validated certificate
+alb_ssl_policy       = "ELBSecurityPolicy-TLS13-1-2-2021-06"
 
 # -----------------------------------------------------------------------------
 # Security

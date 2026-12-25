@@ -1,3 +1,8 @@
+mock_provider "cloudflare" {
+  source          = "../../tests/cloudflare_mocks"
+  override_during = plan
+}
+
 # Proves that unsafe production values are rejected at plan time.
 # Runs entirely offline: providers are mocked, no AWS credentials are needed.
 #   terraform test   (from environments/prod, after terraform init -backend=false)

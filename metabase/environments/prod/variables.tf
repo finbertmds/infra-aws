@@ -174,8 +174,13 @@ variable "metabase_hostname" {
   }
 
   validation {
-    condition     = var.dns_provider == "external" || try(endswith(var.metabase_hostname, ".${trimsuffix(var.route53_zone_name, ".")}") || var.metabase_hostname == trimsuffix(var.route53_zone_name, "."), false)
+    condition     = var.dns_provider != "route53" || try(endswith(var.metabase_hostname, ".${trimsuffix(var.route53_zone_name, ".")}") || var.metabase_hostname == trimsuffix(var.route53_zone_name, "."), false)
     error_message = "metabase_hostname must be inside route53_zone_name."
+  }
+
+  validation {
+    condition     = var.dns_provider != "cloudflare" || try(endswith(var.metabase_hostname, ".${var.cloudflare_zone_name}"), false)
+    error_message = "metabase_hostname must be a subdomain of cloudflare_zone_name when dns_provider is cloudflare."
   }
 }
 
@@ -550,13 +555,24 @@ variable "log_bucket_retention_days" {
 # -----------------------------------------------------------------------------
 
 variable "dns_provider" {
-  description = "DNS management: route53 creates records in AWS; external exports records to create in Cloudflare or another provider."
+  description = "DNS management: route53 creates AWS records; cloudflare creates application and ACM validation CNAMEs in the environment root; external exports records for manual creation."
   type        = string
   default     = "route53"
 
   validation {
-    condition     = contains(["route53", "external"], var.dns_provider)
-    error_message = "dns_provider must be route53 or external."
+    condition     = contains(["route53", "cloudflare", "external"], var.dns_provider)
+    error_message = "dns_provider must be route53, cloudflare or external."
+  }
+}
+
+variable "cloudflare_zone_name" {
+  description = "Existing Cloudflare zone containing metabase_hostname. Required when dns_provider is cloudflare."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.dns_provider != "cloudflare" || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$", var.cloudflare_zone_name))
+    error_message = "cloudflare_zone_name must be a lowercase domain such as finbert.ngo when dns_provider is cloudflare."
   }
 }
 
@@ -566,7 +582,7 @@ variable "route53_zone_name" {
   default     = null
 
   validation {
-    condition     = var.dns_provider == "external" || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}\\.?$", var.route53_zone_name))
+    condition     = var.dns_provider != "route53" || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}\\.?$", var.route53_zone_name))
     error_message = "route53_zone_name must be a domain name such as example.com when dns_provider is route53."
   }
 }

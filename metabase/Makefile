@@ -12,6 +12,7 @@ ALLOWED_ENVS := dev prod
 DIR := environments/$(ENV)
 TF := terraform -chdir=$(DIR)
 PLAN := tfplan-$(ENV)
+DESTROY_PLAN := tfplan-destroy-$(ENV)
 
 -include $(DIR)/.env
 # Empty AWS variables override the CLI credential/region defaults with invalid values.
@@ -26,7 +27,7 @@ else
 unexport AWS_REGION
 endif
 
-.PHONY: help check-env init validate validate-all test scan plan apply status ecr destroy fmt
+.PHONY: help check-env init validate validate-all test scan plan apply status ecr plan-destroy destroy fmt
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -103,9 +104,14 @@ status: check-env ## Service, tasks, image, RDS and target health
 	aws elbv2 describe-target-health --region "$$REGION" --target-group-arn "$$TARGET_GROUP_ARN" \
 	  --query 'TargetHealthDescriptions[].{target:Target.Id,state:TargetHealth.State,reason:TargetHealth.Reason}' --output table
 
-destroy: check-env ## dev only; prod is blocked
+plan-destroy: check-env ## Preview and save a dev destruction plan; prod is blocked
 	@if [[ "$(ENV)" == "prod" ]]; then \
 	  echo "Refusing to destroy prod from the Makefile. See docs/deployment.md, 'Decommissioning production'." >&2; exit 1; \
 	fi
+	@test -f $(DIR)/terraform.tfvars || { echo "Missing $(DIR)/terraform.tfvars. Copy terraform.tfvars.example and fill it in." >&2; exit 1; }
+	$(TF) plan -destroy -input=false -out=$(DESTROY_PLAN)
+
+destroy: plan-destroy ## Preview, confirm and destroy dev resources including the database
 	@read -r -p "Destroy ALL dev resources including the database? Type 'destroy-metabase-dev': " ans; [[ "$$ans" == "destroy-metabase-dev" ]] || { echo "Aborted." >&2; exit 1; }
-	$(TF) destroy -input=false
+	$(TF) apply -input=false $(DESTROY_PLAN)
+	@rm -f $(DIR)/$(DESTROY_PLAN)

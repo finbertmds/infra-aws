@@ -27,8 +27,8 @@ allowed_account_ids = ["111111111111"]
 # Networking
 # -----------------------------------------------------------------------------
 # Check for overlap with VPN, Direct Connect and peered networks before the first apply.
-vpc_cidr                    = "10.10.0.0/16"
-az_count                    = 2
+vpc_cidr = "10.10.0.0/16"
+az_count = 2
 # AZ IDs are the same physical zones in every account. apne1-az4 / apne1-az1 are
 # ap-northeast-1a / ap-northeast-1c in the account checked on 2026-12-19.
 # Change these when aws_region changes: aws ec2 describe-availability-zones
@@ -47,7 +47,7 @@ flow_logs_traffic_type      = "REJECT" # ACCEPT | REJECT | ALL
 metabase_image   = "111111111111.dkr.ecr.ap-northeast-1.amazonaws.com/metabase-dev@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 metabase_version = "v0.66.1"
 
-# Host name managed in Cloudflare (dns_provider = "external").
+# Host name managed in Cloudflare (dns_provider = "cloudflare").
 metabase_hostname = "metabase.finbert.ngo"
 
 metabase_app_db_pool_size        = 15
@@ -111,12 +111,13 @@ log_bucket_retention_days = 30
 # -----------------------------------------------------------------------------
 # DNS and TLS
 # -----------------------------------------------------------------------------
-# Cloudflare DNS records are created manually; no Route 53 hosted zone is needed.
+# Terraform creates both application and ACM validation CNAMEs in Cloudflare.
 # See docs/deployment.md for the initial ACM validation step.
-dns_provider        = "external"
-route53_zone_name   = null
-acm_certificate_arn = null # null = issue ACM certificate; add validation CNAME in Cloudflare
-alb_ssl_policy      = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+dns_provider         = "cloudflare"
+cloudflare_zone_name = "finbert.ngo"
+route53_zone_name    = null
+acm_certificate_arn  = null # null = issue ACM certificate and create its validation CNAME
+alb_ssl_policy       = "ELBSecurityPolicy-TLS13-1-2-2021-06"
 
 # -----------------------------------------------------------------------------
 # Security

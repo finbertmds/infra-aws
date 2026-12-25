@@ -109,11 +109,11 @@ output "target_group_arn" {
 }
 
 output "acm_dns_validation_records" {
-  description = "ACM validation CNAME records; create as DNS-only records at the external DNS provider."
+  description = "ACM validation CNAME records; automatically managed in cloudflare mode, manually created in external mode."
   value       = module.stack.acm_dns_validation_records
 }
 
 output "external_dns_record" {
-  description = "Application CNAME to create at the external DNS provider, or null for Route 53."
+  description = "Application CNAME; managed automatically in cloudflare mode, manually in external mode, null for Route 53."
   value       = module.stack.external_dns_record
 }

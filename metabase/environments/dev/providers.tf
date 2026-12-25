@@ -13,3 +13,6 @@ provider "aws" {
     })
   }
 }
+
+# Authentication comes from CLOUDFLARE_API_TOKEN, never from Terraform variables.
+provider "cloudflare" {}

@@ -130,7 +130,7 @@ variable "metabase_hostname" {
   }
 
   validation {
-    condition     = var.dns_provider == "external" || try(endswith(var.metabase_hostname, ".${trimsuffix(var.route53_zone_name, ".")}") || var.metabase_hostname == trimsuffix(var.route53_zone_name, "."), false)
+    condition     = var.dns_provider != "route53" || try(endswith(var.metabase_hostname, ".${trimsuffix(var.route53_zone_name, ".")}") || var.metabase_hostname == trimsuffix(var.route53_zone_name, "."), false)
     error_message = "metabase_hostname must be inside route53_zone_name."
   }
 }
@@ -490,13 +490,13 @@ variable "log_bucket_retention_days" {
 }
 
 variable "dns_provider" {
-  description = "DNS management: route53 creates records in AWS; external exports records to create in Cloudflare or another provider."
+  description = "DNS management: route53 creates AWS records; cloudflare creates application and ACM validation CNAMEs in the environment root; external exports records for manual creation."
   type        = string
   default     = "route53"
 
   validation {
-    condition     = contains(["route53", "external"], var.dns_provider)
-    error_message = "dns_provider must be route53 or external."
+    condition     = contains(["route53", "cloudflare", "external"], var.dns_provider)
+    error_message = "dns_provider must be route53, cloudflare or external."
   }
 }
 
@@ -506,7 +506,7 @@ variable "route53_zone_name" {
   default     = null
 
   validation {
-    condition     = var.dns_provider == "external" || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}\\.?$", var.route53_zone_name))
+    condition     = var.dns_provider != "route53" || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}\\.?$", var.route53_zone_name))
     error_message = "route53_zone_name must be a domain name such as example.com when dns_provider is route53."
   }
 }
@@ -679,4 +679,10 @@ variable "budget_alert_thresholds" {
     condition     = alltrue([for t in var.budget_alert_thresholds : t > 0 && t <= 200])
     error_message = "budget_alert_thresholds must be between 1 and 200."
   }
+}
+
+variable "cloudflare_validation_record_fqdns" {
+  description = "Cloudflare ACM validation record names, passed from the environment root to wait for DNS creation before validating the certificate."
+  type        = list(string)
+  default     = []
 }

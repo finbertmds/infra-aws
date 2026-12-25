@@ -34,7 +34,7 @@ output "https_listener_arn" {
 }
 
 output "acm_dns_validation_records" {
-  description = "CNAME records for ACM DNS validation. With external DNS, create these as DNS-only records before the full apply."
+  description = "ACM validation CNAME records. Cloudflare mode creates them automatically; external mode requires manual DNS-only records."
   value = local.create_certificate ? {
     for o in aws_acm_certificate.this[0].domain_validation_options : o.domain_name => {
       name  = o.resource_record_name
@@ -45,7 +45,7 @@ output "acm_dns_validation_records" {
 }
 
 output "external_dns_record" {
-  description = "Application CNAME to create at the external DNS provider, or null for Route 53."
+  description = "Application CNAME; managed automatically in cloudflare mode, manually in external mode, null for Route 53."
   value = local.manage_route53 ? null : {
     name  = var.hostname
     type  = "CNAME"
