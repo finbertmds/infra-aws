@@ -47,8 +47,8 @@ flow_logs_traffic_type      = "REJECT" # ACCEPT | REJECT | ALL
 metabase_image   = "111111111111.dkr.ecr.ap-northeast-1.amazonaws.com/metabase-dev@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 metabase_version = "v0.66.1"
 
-# REQUIRED: replace with a host name inside route53_zone_name.
-metabase_hostname = "metabase-dev.example.com"
+# Host name managed in Cloudflare (dns_provider = "external").
+metabase_hostname = "metabase.finbert.ngo"
 
 metabase_app_db_pool_size        = 15
 metabase_java_max_ram_percentage = 75
@@ -72,7 +72,8 @@ ecs_min_capacity              = 1
 ecs_max_capacity              = 2
 ecs_autoscaling_cpu_target    = 60
 ecs_autoscaling_memory_target = 75
-ecs_health_check_grace_period = 300
+# Cold startup and initial migrations exceeded 300 seconds on 0.5 vCPU.
+ecs_health_check_grace_period = 900
 
 # Leave at 100 / 200. The pipeline overrides them to 0 / 100 only for a
 # Metabase version upgrade, so old and new versions never run together.
@@ -110,9 +111,11 @@ log_bucket_retention_days = 30
 # -----------------------------------------------------------------------------
 # DNS and TLS
 # -----------------------------------------------------------------------------
-# REQUIRED: replace with an existing public hosted zone in this account.
-route53_zone_name   = "example.com"
-acm_certificate_arn = null # null = issue a DNS-validated certificate
+# Cloudflare DNS records are created manually; no Route 53 hosted zone is needed.
+# See docs/deployment.md for the initial ACM validation step.
+dns_provider        = "external"
+route53_zone_name   = null
+acm_certificate_arn = null # null = issue ACM certificate; add validation CNAME in Cloudflare
 alb_ssl_policy      = "ELBSecurityPolicy-TLS13-1-2-2021-06"
 
 # -----------------------------------------------------------------------------

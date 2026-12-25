@@ -47,6 +47,7 @@ variables {
   enable_alb_access_logs    = true
   log_bucket_retention_days = 365
 
+  dns_provider      = "route53"
   route53_zone_name = "example.com"
   alb_ingress_cidrs = ["203.0.113.0/24"]
   enable_waf        = true

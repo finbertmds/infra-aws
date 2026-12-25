@@ -114,6 +114,7 @@ log_bucket_retention_days = 365
 # DNS and TLS
 # -----------------------------------------------------------------------------
 # REQUIRED: replace with an existing public hosted zone in this account.
+dns_provider        = "route53" # external for Cloudflare; see docs/deployment.md
 route53_zone_name   = "example.com"
 acm_certificate_arn = null # null = issue a DNS-validated certificate
 alb_ssl_policy      = "ELBSecurityPolicy-TLS13-1-2-2021-06"

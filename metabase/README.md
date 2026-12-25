@@ -22,10 +22,10 @@ Nothing is deployed yet. See [docs/plan.md](docs/plan.md) for status and open it
 | Document | Contents |
 |---|---|
 | [docs/plan.md](docs/plan.md) | Scope, decisions, variable contract, phases, status |
-| [docs/architecture.md](docs/architecture.md) | Components, naming, guardrails, CI/CD, Metabase validation |
+| [docs/architecture.md](docs/architecture.md) | Components, naming, guardrails, local deployment, Metabase validation |
 | [docs/cost-estimation.md](docs/cost-estimation.md) | Tokyo pricing, DEV/PROD/combined estimates, NAT vs endpoints, DEV off-hours |
-| [docs/deployment.md](docs/deployment.md) | Bootstrap, GitHub setup, first deploy, releases, upgrades, rollback, decommissioning |
-| [docs/security.md](docs/security.md) | Network, IAM, secrets, encryption, CI supply chain |
+| [docs/deployment.md](docs/deployment.md) | Bootstrap, local setup, first deploy, releases, upgrades, rollback, decommissioning |
+| [docs/security.md](docs/security.md) | Network, IAM, secrets, encryption, supply chain |
 
 ## Layout
 
@@ -36,10 +36,11 @@ environments/dev|prod/      root modules: backend.hcl.example, terraform.tfvars.
 environments/prod/guardrails.tf   production-only preconditions and destroy guard
 tests/mocks/                mock provider data for offline tests
 scripts/                    check-env-config, smoke-test, promote-image, rds-snapshot, dev-schedule
-../.github/workflows/metabase-*.yml   CI, DEV deploy, PROD deploy
 ```
 
 ## Quick start
+
+Metabase GitHub Actions workflows have been removed. Run checks and deployments locally with the Makefile.
 
 ```bash
 cp environments/dev/backend.hcl.example environments/dev/backend.hcl
@@ -91,4 +92,4 @@ Runs `terraform fmt -check`, `validate`, the offline tests (mocked providers: 8 
 
 ## Requirements
 
-Terraform ≥ 1.11, AWS CLI v2, crane (image promotion). tflint, Trivy and Checkov run in CI and locally when installed.
+Terraform ≥ 1.11, AWS CLI v2, crane (image promotion). tflint, Trivy and Checkov run locally when installed.

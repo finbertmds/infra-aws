@@ -104,6 +104,7 @@ module "alb" {
   ssl_policy            = var.alb_ssl_policy
   certificate_arn       = var.acm_certificate_arn
   hostname              = var.metabase_hostname
+  dns_provider          = var.dns_provider
   route53_zone_name     = var.route53_zone_name
   access_logs_bucket    = var.enable_alb_access_logs ? module.log_bucket[0].bucket_id : null
 }

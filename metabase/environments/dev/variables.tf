@@ -165,7 +165,7 @@ variable "metabase_version" {
 }
 
 variable "metabase_hostname" {
-  description = "Fully qualified host name for Metabase, inside route53_zone_name."
+  description = "Fully qualified host name for Metabase. Must be inside route53_zone_name when using Route 53."
   type        = string
 
   validation {
@@ -174,7 +174,7 @@ variable "metabase_hostname" {
   }
 
   validation {
-    condition     = endswith(var.metabase_hostname, ".${trimsuffix(var.route53_zone_name, ".")}") || var.metabase_hostname == trimsuffix(var.route53_zone_name, ".")
+    condition     = var.dns_provider == "external" || try(endswith(var.metabase_hostname, ".${trimsuffix(var.route53_zone_name, ".")}") || var.metabase_hostname == trimsuffix(var.route53_zone_name, "."), false)
     error_message = "metabase_hostname must be inside route53_zone_name."
   }
 }
@@ -549,13 +549,25 @@ variable "log_bucket_retention_days" {
 # DNS and TLS
 # -----------------------------------------------------------------------------
 
-variable "route53_zone_name" {
-  description = "Existing public Route 53 hosted zone that contains metabase_hostname."
+variable "dns_provider" {
+  description = "DNS management: route53 creates records in AWS; external exports records to create in Cloudflare or another provider."
   type        = string
+  default     = "route53"
 
   validation {
-    condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}\\.?$", var.route53_zone_name))
-    error_message = "route53_zone_name must be a domain name such as example.com."
+    condition     = contains(["route53", "external"], var.dns_provider)
+    error_message = "dns_provider must be route53 or external."
+  }
+}
+
+variable "route53_zone_name" {
+  description = "Existing public Route 53 hosted zone. Required only when dns_provider is route53."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.dns_provider == "external" || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}\\.?$", var.route53_zone_name))
+    error_message = "route53_zone_name must be a domain name such as example.com when dns_provider is route53."
   }
 }
 
@@ -591,8 +603,8 @@ variable "alb_ingress_cidrs" {
   default     = []
 
   validation {
-    condition     = alltrue([for c in var.alb_ingress_cidrs : can(cidrhost(c, 0))])
-    error_message = "Every alb_ingress_cidrs entry must be a valid IPv4 CIDR."
+    condition     = alltrue([for c in var.alb_ingress_cidrs : try(c == "${cidrhost(c, 0)}/${split("/", c)[1]}" && can(cidrnetmask(c)), false)])
+    error_message = "Every alb_ingress_cidrs entry must be a canonical IPv4 network CIDR (for example 153.242.169.0/24 or 153.242.169.1/32)."
   }
 
   validation {

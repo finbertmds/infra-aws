@@ -6,7 +6,7 @@ Last reviewed: 2026-12-19
 
 ## 1. Summary
 
-Metabase OSS runs as a container on ECS Fargate in private subnets behind an internet-facing Application Load Balancer. Its application database is RDS for PostgreSQL in isolated subnets. Two environments, `dev` and `prod`, are separate Terraform root modules that call the same `modules/stack` module. Each has its own VPC, state file, KMS key, secrets, ECR repository, IAM deployment role, and GitHub Actions environment.
+Metabase OSS runs as a container on ECS Fargate in private subnets behind an internet-facing Application Load Balancer. Its application database is RDS for PostgreSQL in isolated subnets. Two environments, `dev` and `prod`, are separate Terraform root modules that call the same `modules/stack` module. Each has its own VPC, state file, KMS key, secrets, ECR repository, IAM deployment role. Deployments run locally through the Makefile.
 
 The default region is Asia Pacific (Tokyo), `ap-northeast-1`. The region is the `aws_region` input in both environments.
 
@@ -35,7 +35,7 @@ flowchart LR
   SM[Secrets Manager<br/>/metabase/ENV/*] --> ECS
   ECR[(ECR metabase-ENV<br/>immutable)] --> ECS
   ECS --> CW[CloudWatch Logs, alarms, SNS]
-  GH[GitHub Actions<br/>dev / prod-plan / prod] -->|OIDC| ROLE[Role per environment]
+  LOCAL[Local Terraform / Makefile] -->|AWS profile| ROLE[Authorized deployment session]
   ROLE --> TF[(S3 state<br/>metabase/ENV/terraform.tfstate)]
 ```
 
@@ -123,7 +123,7 @@ metabase/
 └── scripts/              config check, smoke test, image promotion, snapshots, DEV schedule
 ```
 
-`environments/dev/variables.tf` and `environments/prod/variables.tf` are identical; `scripts/check-env-config.sh` fails CI if they drift. The roots differ only in `main.tf`'s `root_environment` and in `environments/prod/guardrails.tf`.
+`environments/dev/variables.tf` and `environments/prod/variables.tf` are identical; `scripts/check-env-config.sh` fails validation if they drift. The roots differ only in `main.tf`'s `root_environment` and in `environments/prod/guardrails.tf`.
 
 ## 5. Components
 
@@ -144,7 +144,7 @@ metabase/
 - Internet-facing ALB, `drop_invalid_header_fields`, `desync_mitigation_mode = strictest`, idle timeout 300 s (long queries).
 - HTTPS listener with `ELBSecurityPolicy-TLS13-1-2-2021-06` (validation only accepts TLS 1.3 policies). HTTP listener returns 301 to HTTPS.
 - Target group: IP targets, port 3000, `GET /api/health` = 200, interval 30 s, 2 healthy / 5 unhealthy, deregistration 60 s.
-- ACM certificate issued with DNS validation in `route53_zone_name`, unless `acm_certificate_arn` is given. An alias A record points `metabase_hostname` at the ALB. The hosted zone must already exist.
+- Unless `acm_certificate_arn` is given, ACM issues a DNS-validated certificate. With `dns_provider = "route53"`, the existing `route53_zone_name` hosts the validation CNAME and application alias A record. With `dns_provider = "external"`, no Route 53 zone is needed: create the exported ACM CNAME and application CNAME in Cloudflare or another DNS provider. See deployment.md for certificate bootstrap.
 - Ingress: the ALB security group allows 80 and 443 only from `alb_ingress_cidrs`. An empty list creates no rule. `0.0.0.0/0` is rejected unless `allow_public_ingress = true` and `public_ingress_approval_ref` is set.
 - Access logs to `s3://metabase-{env}-logs-{account}-{region}/alb/` when enabled (SSE-S3, which is what ALB log delivery supports).
 
@@ -213,8 +213,8 @@ Each environment has its own values; every replica in an environment reads the s
 ### 5.7 ECR and image flow
 
 - `metabase-dev` and `metabase-prod`, `IMMUTABLE` tags, scan on push, KMS encryption, keep the last 10 / 30 images. `force_delete` only in dev.
-- Seed DEV: `metabase-deploy-dev` with input `seed_metabase_version=v0.66.1` copies `metabase/metabase:v0.66.1` into `metabase-dev` with `crane copy` (digest preserved).
-- Promote to PROD: `metabase-deploy-prod` takes the digest that passed DEV smoke tests and copies it from `metabase-dev` to `metabase-prod`. No build, no Docker Hub pull.
+- Seed DEV: `scripts/promote-image.sh` copies `metabase/metabase:v0.66.1` into `metabase-dev` with `crane copy` (digest preserved).
+- Promote to PROD: `scripts/promote-image.sh` takes the digest that passed DEV smoke tests and copies it from `metabase-dev` to `metabase-prod`. No build, no Docker Hub pull.
 
 ### 5.8 Monitoring
 
@@ -266,7 +266,7 @@ Pattern `{project_name}-{environment}-{resource_type}`, built from `name_prefix 
 | Private ECS tasks and RDS | `assign_public_ip = false`, `publicly_accessible = false`, isolated DB subnets; not variables |
 | Approved immutable image | Digest in `metabase-prod` ECR (guardrail + ecs module precondition); ECR `IMMUTABLE`; promoted from dev by digest |
 | Environment-specific secrets | Paths derived from `environment`; root rejects a mismatched `environment` |
-| Manual approval | GitHub `prod` environment with required reviewers; `make apply ENV=prod` needs typed confirmation |
+| Manual approval | Review the saved plan locally; `make apply ENV=prod` needs typed confirmation |
 | Restricted network | Prod rejects an empty allowlist; `0.0.0.0/0` needs flag + approval reference (all environments); WAF required |
 | ≥ 2 tasks | `ecs_desired_count` and `ecs_min_capacity` ≥ 2 |
 | ECS Exec off, flow logs, ALB logs, per-AZ NAT, 30-day KMS/secret windows, alarm recipients, pre-deploy snapshot | Guardrail preconditions |
@@ -274,26 +274,15 @@ Pattern `{project_name}-{environment}-{resource_type}`, built from `name_prefix 
 
 Guardrails run at plan time and are covered by 19 offline tests in `environments/prod/tests/guardrails.tftest.hcl`. Decommissioning steps are in [deployment.md](deployment.md#12-decommissioning-production).
 
-## 8. CI/CD
+## 8. Local checks and deployment
 
-```mermaid
-flowchart LR
-  subgraph DEV["metabase-deploy-dev (push to master)"]
-    C[Code change] --> V1[metabase-ci:<br/>fmt, validate, tests,<br/>config check, tflint,<br/>trivy, checkov] --> P1[plan<br/>env: dev] --> A1[apply] --> T1[smoke test]
-  end
-  subgraph PROD["metabase-deploy-prod (manual dispatch: digest + version)"]
-    R[Approved release] --> V2[metabase-ci] --> P2[plan, read-only role<br/>env: prod-plan] --> M[Manual approval<br/>env: prod] --> PR[promote digest<br/>dev → prod ECR] --> B[RDS snapshot] --> A2[apply saved plan] --> T2[smoke test] --> N[SNS + summary]
-  end
-  T1 -. same digest .-> R
-```
+Metabase GitHub Actions workflows have been removed. Run `make validate ENV=dev|prod`
+and `make scan ENV=dev|prod` locally, then review `make plan ENV=dev|prod` before
+`make apply ENV=dev|prod`. Use `scripts/promote-image.sh` for image promotion and
+`scripts/smoke-test.sh` after deployment. See [deployment.md](deployment.md).
 
-| GitHub environment | Role | Purpose |
-|---|---|---|
-| `dev` | `metabase-dev-deploy` | plan + apply dev |
-| `prod-plan` | `metabase-prod-plan` (ReadOnlyAccess + read prod state) | plan prod with `-lock=false`; plan file uploaded as an artifact |
-| `prod` | `metabase-prod-deploy` | after reviewer approval: promote image, snapshot, apply the saved plan |
-
-Terraform rejects a saved plan if the state changed after planning, so what reviewers approved is what runs. Each workflow pins Actions by commit SHA.
+Terraform rejects a saved plan if state changes after planning. The bootstrap
+OIDC roles remain defined; they are not used by any current workflow.
 
 ## 9. Metabase validation
 
@@ -312,9 +301,9 @@ PROD 2–4 tasks is compatible with OSS.
 
 ### 9.2 Upgrades and migrations
 
-Metabase migrates the application database at startup and holds a migration lock. Old and new versions must not run together. When the requested `metabase_version` differs from the deployed one, the pipeline:
+Metabase migrates the application database at startup and holds a migration lock. Old and new versions must not run together. When upgrading `metabase_version`, the operator:
 
-1. Takes a manual RDS snapshot (`scripts/rds-snapshot.sh`).
+1. Ensures a pre-deploy RDS snapshot is taken (`make apply ENV=prod` or `scripts/rds-snapshot.sh`).
 2. Plans with `ecs_deployment_minimum_healthy_percent = 0` and `ecs_deployment_maximum_percent = 100`, so ECS stops old tasks before starting new ones. New tasks that start together wait on the migration lock.
 3. Applies, then smoke-tests `/api/health` and the reported version.
 
@@ -323,7 +312,7 @@ This causes a short outage during version upgrades (startup plus migrations, a f
 ### 9.3 Memory and CPU
 
 - Heap is 75% of task memory: about 1.5 GB in DEV, 3 GB in PROD.
-- 0.5 vCPU in DEV makes startup slow; the 300 s health-check grace period covers it. If DEV tasks are killed during startup, raise `ecs_cpu` to 1024 (valid with 2048 MB).
+- 0.5 vCPU in DEV makes startup slow. On the initial deployment, Metabase returned 503 during startup and ECS scheduled a replacement before ALB recovered. The dev tfvars now allow a 900 s health-check grace period; the ALB still requires HTTP 200 at `/api/health`. If startup remains too slow, raise `ecs_cpu` to 1024 (valid with 2048 MB).
 - Both CPU/memory pairs are valid Fargate sizes; validation rejects invalid pairs.
 
 ### 9.4 Connections

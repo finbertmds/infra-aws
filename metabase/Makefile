@@ -2,8 +2,9 @@
 #   make <target> ENV=dev|prod
 # Credentials: export AWS_PROFILE, or put it in environments/$(ENV)/.env (git-ignored).
 
-SHELL := /usr/bin/env bash
-.SHELLFLAGS := -euo pipefail -c
+# Include flags in SHELL for macOS GNU Make 3.81, which ignores .SHELLFLAGS.
+SHELL := /usr/bin/env bash -euo pipefail
+.SHELLFLAGS := -c
 .DEFAULT_GOAL := help
 
 ENV ?=
@@ -13,7 +14,17 @@ TF := terraform -chdir=$(DIR)
 PLAN := tfplan-$(ENV)
 
 -include $(DIR)/.env
-export AWS_PROFILE AWS_REGION
+# Empty AWS variables override the CLI credential/region defaults with invalid values.
+ifneq ($(strip $(AWS_PROFILE)),)
+export AWS_PROFILE
+else
+unexport AWS_PROFILE
+endif
+ifneq ($(strip $(AWS_REGION)),)
+export AWS_REGION
+else
+unexport AWS_REGION
+endif
 
 .PHONY: help check-env init validate validate-all test scan plan apply status ecr destroy fmt
 
@@ -70,16 +81,26 @@ ecr: check-env ## First deploy only: create KMS key and ECR repository so an ima
 	$(TF) apply -input=false -target=module.stack.module.ecr
 
 status: check-env ## Service, tasks, image, RDS and target health
-	@REGION=$$($(TF) output -raw aws_region); CLUSTER=$$($(TF) output -raw ecs_cluster_name); SERVICE=$$($(TF) output -raw ecs_service_name); DB=$$($(TF) output -raw rds_identifier); \
-	echo "URL:     $$($(TF) output -raw metabase_url)"; \
-	echo "Version: $$($(TF) output -raw metabase_version)"; \
-	aws ecs describe-services --region $$REGION --cluster $$CLUSTER --services $$SERVICE \
+	@REGION=$$($(TF) output -raw aws_region); \
+	CLUSTER=$$($(TF) output -raw ecs_cluster_name); \
+	SERVICE=$$($(TF) output -raw ecs_service_name); \
+	DB=$$($(TF) output -raw rds_identifier); \
+	TARGET_GROUP_ARN=$$($(TF) output -raw target_group_arn); \
+	URL=$$($(TF) output -raw metabase_url); \
+	VERSION=$$($(TF) output -raw metabase_version); \
+	echo "URL:     $$URL"; \
+	echo "Version: $$VERSION"; \
+	aws ecs describe-services --region "$$REGION" --cluster "$$CLUSTER" --services "$$SERVICE" \
 	  --query 'services[0].{status:status,desired:desiredCount,running:runningCount,pending:pendingCount,taskDefinition:taskDefinition,rollout:deployments[0].rolloutState}' --output table; \
-	aws ecs describe-task-definition --region $$REGION --task-definition $$(aws ecs describe-services --region $$REGION --cluster $$CLUSTER --services $$SERVICE --query 'services[0].taskDefinition' --output text) \
+	TASK_DEFINITION=$$(aws ecs describe-services --region "$$REGION" --cluster "$$CLUSTER" --services "$$SERVICE" --query 'services[0].taskDefinition' --output text); \
+	if [[ -z "$$TASK_DEFINITION" || "$$TASK_DEFINITION" == "None" ]]; then \
+	  echo "ECS service has no task definition: $$CLUSTER/$$SERVICE" >&2; exit 1; \
+	fi; \
+	aws ecs describe-task-definition --region "$$REGION" --task-definition "$$TASK_DEFINITION" \
 	  --query 'taskDefinition.containerDefinitions[0].image' --output text | sed 's/^/Image:   /'; \
-	aws rds describe-db-instances --region $$REGION --db-instance-identifier $$DB \
+	aws rds describe-db-instances --region "$$REGION" --db-instance-identifier "$$DB" \
 	  --query 'DBInstances[0].{status:DBInstanceStatus,class:DBInstanceClass,multiAZ:MultiAZ,engine:EngineVersion,deletionProtection:DeletionProtection}' --output table; \
-	aws elbv2 describe-target-health --region $$REGION --target-group-arn $$($(TF) output -raw target_group_arn) \
+	aws elbv2 describe-target-health --region "$$REGION" --target-group-arn "$$TARGET_GROUP_ARN" \
 	  --query 'TargetHealthDescriptions[].{target:Target.Id,state:TargetHealth.State,reason:TargetHealth.Reason}' --output table
 
 destroy: check-env ## dev only; prod is blocked

@@ -50,9 +50,21 @@ variable "hostname" {
   type        = string
 }
 
-variable "route53_zone_name" {
-  description = "Existing public hosted zone that contains hostname."
+variable "dns_provider" {
+  description = "DNS management: route53 creates records in AWS; external exports records to create in Cloudflare or another provider."
   type        = string
+  default     = "route53"
+
+  validation {
+    condition     = contains(["route53", "external"], var.dns_provider)
+    error_message = "dns_provider must be route53 or external."
+  }
+}
+
+variable "route53_zone_name" {
+  description = "Existing public hosted zone that contains hostname. Unused for external DNS."
+  type        = string
+  default     = null
 }
 
 variable "access_logs_bucket" {

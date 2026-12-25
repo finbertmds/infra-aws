@@ -92,3 +92,13 @@ output "target_group_arn" {
   description = "ALB target group ARN."
   value       = module.alb.target_group_arn
 }
+
+output "acm_dns_validation_records" {
+  description = "ACM validation CNAME records; create as DNS-only records at the external DNS provider."
+  value       = module.alb.acm_dns_validation_records
+}
+
+output "external_dns_record" {
+  description = "Application CNAME to create at the external DNS provider, or null for Route 53."
+  value       = module.alb.external_dns_record
+}

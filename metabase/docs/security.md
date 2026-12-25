@@ -28,7 +28,7 @@ Security controls of the Metabase deployment, what they protect against, and wha
 | ECS execution role | Pull images, write logs, read the two Metabase secrets, decrypt with the environment key | Anything else |
 | ECS task role | ECS Exec channels when `enable_ecs_exec` (dev) | Any AWS API otherwise |
 
-OIDC trust is pinned to `aud = sts.amazonaws.com` and `sub = repo:finbertmds/infra-aws:environment:<name>`. A workflow job without the matching GitHub environment cannot assume the role, and the `prod` environment requires reviewers.
+The bootstrap still defines OIDC roles, but no current workflow uses them. OIDC trust is pinned to `aud = sts.amazonaws.com` and `sub = repo:finbertmds/infra-aws:environment:<name>`. A workflow job without the matching GitHub environment cannot assume the role, and any future workflow using the `prod` environment should require reviewers.
 
 Known limits of the single-account layout:
 
@@ -83,12 +83,12 @@ Terraform never regenerates the key (the root modules expose no input for it), b
 - Alarms to SNS for 5xx, latency, unhealthy targets, resource pressure (see architecture.md 5.8).
 - Not included and recommended at the account level: CloudTrail (organization trail), GuardDuty, Security Hub, an alert on `AssumeRole` of `metabase-prod-breakglass`.
 
-## 7. Supply chain and CI
+## 7. Supply chain and local checks
 
-- GitHub Actions pinned by commit SHA (versions noted in comments).
-- `persist-credentials: false` on checkout; minimal `permissions` per job; `id-token: write` only on deploy and plan jobs.
-- CI checks on every change: `terraform fmt`, `validate`, offline `terraform test` (27 tests), configuration checks, shellcheck, tflint, Trivy config scan (HIGH/CRITICAL fail), Checkov.
-- Provider versions locked by committed `.terraform.lock.hcl` files with linux_amd64, darwin_arm64 and darwin_amd64 hashes; CI uses `-lockfile=readonly`.
+- Metabase GitHub Actions workflows have been removed; no CI or deployment job runs automatically.
+- Run `make validate ENV=dev|prod` for formatting, validation, offline tests and configuration checks; run shellcheck separately for script changes.
+- Run `make scan ENV=dev|prod` for Trivy and Checkov when installed; tflint runs through `make validate` when installed.
+- Provider versions are locked by committed `.terraform.lock.hcl` files with linux_amd64, darwin_arm64 and darwin_amd64 hashes.
 - Scanner suppressions are inline comments on the resource they apply to (`#checkov:skip=` / `#trivy:ignore:`), each with a reason. `.checkov.yaml` and `.trivyignore` hold no global skips.
 
 ### Scan results (2026-12-19)

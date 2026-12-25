@@ -12,7 +12,7 @@ TAG="${3:?tag to apply in destination, e.g. v0.66.1}"
 REGION="${AWS_REGION:-ap-northeast-1}"
 REGISTRY="${DEST_REPO%%/*}"
 
-command -v crane >/dev/null || { echo "crane is required" >&2; exit 1; }
+command -v crane >/dev/null || { echo "crane is required. On macOS: brew install crane. See https://github.com/google/go-containerregistry/tree/main/cmd/crane#installation" >&2; exit 1; }
 
 aws ecr get-login-password --region "$REGION" | crane auth login "$REGISTRY" -u AWS --password-stdin >/dev/null
 SRC_REGISTRY="${SRC%%/*}"

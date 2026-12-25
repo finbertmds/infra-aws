@@ -1,9 +1,12 @@
 locals {
+  manage_route53     = var.dns_provider == "route53"
   create_certificate = var.certificate_arn == null
   certificate_arn    = local.create_certificate ? aws_acm_certificate_validation.this[0].certificate_arn : var.certificate_arn
 }
 
 data "aws_route53_zone" "this" {
+  count = local.manage_route53 ? 1 : 0
+
   name         = var.route53_zone_name
   private_zone = false
 }
@@ -67,11 +70,11 @@ resource "aws_acm_certificate" "this" {
 }
 
 resource "aws_route53_record" "validation" {
-  for_each = local.create_certificate ? {
+  for_each = local.create_certificate && local.manage_route53 ? {
     for o in aws_acm_certificate.this[0].domain_validation_options : o.domain_name => o
   } : {}
 
-  zone_id         = data.aws_route53_zone.this.zone_id
+  zone_id         = data.aws_route53_zone.this[0].zone_id
   name            = each.value.resource_record_name
   type            = each.value.resource_record_type
   records         = [each.value.resource_record_value]
@@ -83,7 +86,7 @@ resource "aws_acm_certificate_validation" "this" {
   count = local.create_certificate ? 1 : 0
 
   certificate_arn         = aws_acm_certificate.this[0].arn
-  validation_record_fqdns = [for r in aws_route53_record.validation : r.fqdn]
+  validation_record_fqdns = local.manage_route53 ? [for r in aws_route53_record.validation : r.fqdn] : [for o in aws_acm_certificate.this[0].domain_validation_options : o.resource_record_name]
 }
 
 resource "aws_lb_listener" "https" {
@@ -116,7 +119,9 @@ resource "aws_lb_listener" "http_redirect" {
 }
 
 resource "aws_route53_record" "app" {
-  zone_id = data.aws_route53_zone.this.zone_id
+  count = local.manage_route53 ? 1 : 0
+
+  zone_id = data.aws_route53_zone.this[0].zone_id
   name    = var.hostname
   type    = "A"
 
@@ -125,4 +130,10 @@ resource "aws_route53_record" "app" {
     zone_id                = aws_lb.this.zone_id
     evaluate_target_health = true
   }
+}
+
+# Preserve the existing Route 53 record when enabling optional DNS management.
+moved {
+  from = aws_route53_record.app
+  to   = aws_route53_record.app[0]
 }

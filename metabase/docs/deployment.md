@@ -9,8 +9,10 @@ How to set up, deploy, upgrade, roll back and decommission the `dev` and `prod` 
 | Terraform | ≥ 1.11 (tested with 1.17.2) | everything |
 | AWS CLI | v2 | scripts, `make status` |
 | crane | any recent | image copy by digest (`scripts/promote-image.sh`) |
-| tflint, trivy, checkov | optional locally, always in CI | `make validate`, `make scan` |
+| tflint, trivy, checkov | optional locally | `make validate`, `make scan` |
 | shellcheck | optional | script lint |
+
+On macOS, install the image promotion tool with `brew install crane`, then verify with `crane version`.
 
 Decide before the first deploy (defaults from [plan.md](plan.md#7-assumptions-and-open-decisions) apply otherwise): hostnames and hosted zone, allowed CIDRs, alarm and budget recipients, owner and cost center tags.
 
@@ -37,19 +39,15 @@ Then move the bootstrap state into the bucket it created: uncomment `backend "s3
 Also in the account:
 
 1. Billing → Cost allocation tags → activate `Stack` (budgets filter on it; activation takes up to 24 hours).
-2. Confirm the Route 53 public hosted zone for `route53_zone_name` exists.
+2. For `dns_provider = "route53"`, confirm the public hosted zone for `route53_zone_name` exists. For Cloudflare, use the external DNS steps below.
 
-## 3. GitHub configuration
+## 3. Deployment credentials
 
-Create three environments in the repository settings:
-
-| Environment | Protection | Variables |
-|---|---|---|
-| `dev` | branch `master` | `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `TF_BACKEND_HCL`, `TERRAFORM_TFVARS` |
-| `prod-plan` | branch `master` | `AWS_PLAN_ROLE_ARN`, `AWS_REGION`, `TF_BACKEND_HCL`, `TERRAFORM_TFVARS` |
-| `prod` | branch `master`, **required reviewers**, prevent self-review | `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `TF_BACKEND_HCL`, `TERRAFORM_TFVARS`, `DEV_ECR_REPOSITORY_URL` |
-
-`TF_BACKEND_HCL` and `TERRAFORM_TFVARS` hold the contents of the git-ignored `backend.hcl` and `terraform.tfvars`. They contain no credentials, which is why they are variables and not secrets. `prod-plan` and `prod` use the same two values.
+Metabase has no GitHub Actions workflows. Run validation, image promotion and
+Terraform deployments locally using an AWS profile authorized for the target
+environment. Set `AWS_PROFILE` in your shell or in the environment's `.env` file
+for Makefile commands; export it in your shell when invoking scripts or Terraform
+directly. The bootstrap OIDC roles remain defined, but no workflow uses them.
 
 ## 4. Local workflow
 
@@ -85,10 +83,6 @@ make status ENV=dev
 
 The ECS service needs an image in ECR before it can start, so the first deployment seeds the image.
 
-Pipeline: run **metabase-deploy-dev** manually with `seed_metabase_version = v0.66.1`. It creates the ECR repository with a targeted apply, copies `metabase/metabase:v0.66.1` into it by digest, then plans and applies everything with that image and runs the smoke test. The job summary shows the image reference. Put it into `metabase_image` (and `metabase_version`) in the dev `TERRAFORM_TFVARS` variable so later pushes keep it.
-
-Locally:
-
 ```bash
 make ecr ENV=dev
 ```
@@ -107,26 +101,27 @@ After the first apply:
 
 ## 6. DEV deployments
 
-Every push to `master` that touches `metabase/**` runs **metabase-deploy-dev**: CI checks (fmt, validate, offline tests, config check, shellcheck, tflint, trivy, checkov) → plan → apply → smoke test.
+Run `make validate ENV=dev`, `make scan ENV=dev`, `make plan ENV=dev` and `make apply ENV=dev`, then run `scripts/smoke-test.sh` with the deployed URL and version. Pushing a commit does not deploy Metabase.
 
 ## 7. PROD release
 
-1. Confirm the image digest passed DEV smoke tests (job summary of the DEV run, or `terraform -chdir=environments/dev output -raw metabase_image`).
-2. Run **metabase-deploy-prod** with `image_digest = sha256:...` and `metabase_version = v0.66.1`.
-3. The workflow checks the inputs and branch, runs CI, then plans with the read-only role. The plan summary shows the version change and any destroy or replace.
-4. A reviewer approves the `prod` environment.
-5. The deploy job copies the digest from `metabase-dev` to `metabase-prod`, takes an RDS snapshot, applies the **saved** plan, runs the smoke test and publishes the result to the SNS alerts topic.
+1. Confirm the image digest passed DEV smoke tests (`terraform -chdir=environments/dev output -raw metabase_image`).
+2. For the first PROD deployment, create its ECR repository with `make ecr ENV=prod`.
+3. Use `scripts/promote-image.sh <dev-repo>@sha256:<digest> <prod-repo> <version>` to copy the tested image to PROD ECR.
+4. Set the resulting `metabase_image` and `metabase_version` in `environments/prod/terraform.tfvars`.
+5. Run `make validate ENV=prod`, `make scan ENV=prod` and `make plan ENV=prod`. Review the saved plan before running `make apply ENV=prod`; the Makefile requests typed confirmation and takes the configured pre-deploy snapshot when a database already exists.
+6. Run `scripts/smoke-test.sh` with the PROD URL and version.
 
-If state changed between plan and approval, Terraform refuses the stale plan; re-run the workflow.
-
-First PROD deploy: the prod ECR repository does not exist yet, so the job applies first, then copies the image and forces a new ECS deployment. The first apply also issues the certificate and creates the database (about 15–25 minutes for Multi-AZ RDS).
+If state changes after planning, generate and review a new plan before applying.
+For external DNS, complete the ACM validation steps below before the full apply.
 
 ## 8. Metabase version upgrades
 
-1. DEV: run **metabase-deploy-dev** with `seed_metabase_version = vX.Y.Z`. Because the version changes, the plan uses minimum healthy 0% / maximum 100%: old tasks stop before new ones start and run the migrations. Expect a few minutes of downtime.
-2. Check DEV: smoke test, log in, open key dashboards, check scheduled subscriptions.
-3. Update `metabase_image` / `metabase_version` in the dev `TERRAFORM_TFVARS`.
-4. PROD: run **metabase-deploy-prod** with the new digest and version. The workflow detects the version change, snapshots RDS and uses the same stop-then-start deployment. Plan the release for a quiet period.
+1. Seed the new DEV image with `scripts/promote-image.sh` and update `metabase_image` / `metabase_version` in the dev tfvars.
+2. Set `ecs_deployment_minimum_healthy_percent = 0` and `ecs_deployment_maximum_percent = 100` for the upgrade, then validate, plan and apply DEV. These values stop old tasks before new ones start and run migrations. Expect a few minutes of downtime.
+3. Check DEV: smoke test, log in, open key dashboards and check scheduled subscriptions.
+4. Promote the tested digest to PROD and update the prod tfvars, including the same 0 / 100 deployment settings. Review and apply the PROD plan during a quiet period; `make apply ENV=prod` takes the configured pre-deploy snapshot.
+5. After a successful upgrade, restore 100 / 200 in the tfvars for subsequent rolling configuration deployments.
 
 Never set `ecs_deployment_minimum_healthy_percent = 0` together with `ecs_deployment_maximum_percent = 200`; validation rejects it because it would run two versions at once.
 
@@ -143,7 +138,7 @@ Restore after a failed upgrade (PROD, break-glass role):
 1. Scale the service to 0: `aws ecs update-service --cluster metabase-prod-ecs-cluster --service metabase-prod-ecs-service --desired-count 0`.
 2. Rename the current instance (`aws rds modify-db-instance --db-instance-identifier metabase-prod-rds --new-db-instance-identifier metabase-prod-rds-failed --apply-immediately`).
 3. Restore the snapshot as `metabase-prod-rds` with the same subnet group, security group, parameter group and KMS key.
-4. Run **metabase-deploy-prod** with the previous digest and version. Terraform reconciles any setting the restore did not copy.
+4. Set the previous digest and version in the prod tfvars, then review a fresh plan and run `make apply ENV=prod`. Terraform reconciles any setting the restore did not copy.
 5. When the service is healthy, delete `metabase-prod-rds-failed` with the break-glass role after taking a final snapshot.
 
 ## 10. Rotating the database password
@@ -163,10 +158,60 @@ Production is protected at four layers. Remove them in this order, only with a r
 1. **Approval**: change ticket that names the data to keep and the retention of the final snapshot.
 2. **Final backup**: `scripts/rds-snapshot.sh prod decommission`. Export anything that must outlive the snapshot.
 3. **Break-glass session**: assume `metabase-prod-breakglass` with MFA. The deploy role is denied deletions on purpose.
-4. **Remove Terraform guards** on a branch and apply them through the normal prod pipeline:
+4. **Remove Terraform guards** on a branch and review and apply them locally with the authorized break-glass session:
    - set `rds_deletion_protection = false` and `alb_deletion_protection = false` in the prod tfvars (the guardrails refuse this, so the same change must comment out the matching preconditions in `environments/prod/guardrails.tf`);
    - delete the `terraform_data.destroy_guard` resource block.
 5. **Destroy** with the break-glass session from a workstation: `terraform -chdir=environments/prod destroy`. RDS writes the final snapshot `metabase-prod-rds-final`. The KMS key and secrets enter their 30-day waiting periods, during which they can be restored.
 6. **Clean up** after the waiting period: manual snapshots you no longer need, the log bucket (not force-deleted in prod; empty it first), the `metabase/prod/` state objects.
 
 Keep the final snapshot and its KMS key for as long as the change ticket says. A snapshot encrypted with a deleted key cannot be restored.
+
+## Cloudflare / external DNS
+
+Set these inputs in `environments/dev/terraform.tfvars` (also shown in the dev example):
+
+```hcl
+dns_provider      = "external"
+route53_zone_name = null
+metabase_hostname = "metabase.finbert.ngo"
+acm_certificate_arn = null
+```
+
+External mode skips all Route 53 lookups and records. Terraform still manages the
+ACM certificate and waits for DNS validation before creating the HTTPS listener.
+Cloudflare records are managed manually; no Cloudflare API token is required.
+
+For the first deployment with a new certificate, create only the certificate and
+read its validation records before applying the full stack:
+
+```bash
+cd metabase
+terraform -chdir=environments/dev plan -target=module.stack.module.alb.aws_acm_certificate.this -out=tfplan-acm-dev
+terraform -chdir=environments/dev apply tfplan-acm-dev
+terraform -chdir=environments/dev output -json acm_dns_validation_records
+```
+
+Create every returned validation CNAME in the Cloudflare zone `finbert.ngo`, with
+proxy status **DNS only**. Keep these records for ACM renewal. If a valid ACM
+certificate covering the hostname already exists in `aws_region`, set its ARN in
+`acm_certificate_arn` and skip the certificate bootstrap above.
+
+Then generate a fresh full plan and deploy:
+
+```bash
+make plan ENV=dev
+make apply ENV=dev
+terraform -chdir=environments/dev output -json external_dns_record
+```
+
+Create the returned application CNAME in Cloudflare (`metabase` pointing to the
+ALB DNS name). Use **DNS only** with the current office/VPN ingress allowlist.
+With the Cloudflare proxy enabled, the ALB sees Cloudflare source IPs instead;
+configure the allowed Cloudflare IP ranges and Cloudflare SSL mode **Full (strict)**
+before enabling the proxy. Do not open ingress to the whole internet to work
+around the allowlist.
+
+CIDRs must use network addresses: `153.242.169.0/24` allows the specified /24;
+`153.242.169.1/32` allows only that individual IP. `153.242.169.1/24` is invalid.
+
+References: [ACM DNS validation](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html).

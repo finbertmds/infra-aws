@@ -1,5 +1,7 @@
 # Metabase on AWS: Implementation Plan
 
+> Current deployment workflow: GitHub Actions for Metabase have been removed. Use the local workflow in [deployment.md](deployment.md); CI/CD references below describe the original plan.
+
 Status: **Approved 2026-12-19 with default decisions. Phases 0–6 implemented as code; nothing deployed.** Phases 7 (bootstrap + DEV apply) and 8 (PROD) each need a separate go-ahead because they create billable resources.
 
 ## 0. Implementation status and changes from the draft
@@ -72,7 +74,7 @@ metabase/
 
 Repository root additions:
 
-- `.github/workflows/metabase-ci.yml` (validate and scan on PR), `metabase-deploy-dev.yml`, `metabase-deploy-prod.yml`.
+- Metabase GitHub Actions workflows have been removed; use the local Makefile and scripts.
 - A row for `metabase/` in the root `README.md` table.
 
 `README.md` and `CLAUDE.md` in the deliverables list are created inside `metabase/`. The root `README.md` gets a single row. Say so if you meant the repository root `CLAUDE.md` instead.

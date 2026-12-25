@@ -26,6 +26,7 @@ variables {
   rds_max_allocated_storage = 50
   rds_backup_retention_days = 3
 
+  dns_provider        = "route53"
   route53_zone_name   = "example.com"
   monthly_budget_usd  = 150
   budget_alert_emails = ["billing@example.com"]
@@ -110,4 +111,69 @@ run "rejects_az_ids_not_matching_az_count" {
   }
 
   expect_failures = [var.availability_zone_ids]
+}
+
+run "cloudflare_without_route53_zone" {
+  command = plan
+
+  variables {
+    dns_provider      = "external"
+    route53_zone_name = null
+    metabase_hostname = "metabase.finbert.ngo"
+    alb_ingress_cidrs = ["153.242.169.0/24"]
+  }
+
+  assert {
+    condition     = output.external_dns_record.name == "metabase.finbert.ngo" && output.external_dns_record.type == "CNAME"
+    error_message = "External DNS must export the application CNAME."
+  }
+
+  assert {
+    condition     = length(output.acm_dns_validation_records) == 1
+    error_message = "External DNS must export ACM validation records."
+  }
+}
+
+run "cloudflare_with_existing_certificate" {
+  command = plan
+
+  variables {
+    dns_provider        = "external"
+    route53_zone_name   = null
+    metabase_hostname   = "metabase.finbert.ngo"
+    acm_certificate_arn = "arn:aws:acm:ap-northeast-1:111111111111:certificate/00000000-0000-0000-0000-000000000000"
+  }
+
+  assert {
+    condition     = length(output.acm_dns_validation_records) == 0
+    error_message = "Existing certificates must not request new validation records."
+  }
+}
+
+run "rejects_cidr_with_host_bits" {
+  command = plan
+
+  variables {
+    alb_ingress_cidrs = ["153.242.169.1/24"]
+  }
+
+  expect_failures = [var.alb_ingress_cidrs]
+}
+
+run "rejects_ipv6_ingress" {
+  command = plan
+
+  variables {
+    alb_ingress_cidrs = ["2001:db8::/32"]
+  }
+
+  expect_failures = [var.alb_ingress_cidrs]
+}
+
+run "allows_single_ipv4_host" {
+  command = plan
+
+  variables {
+    alb_ingress_cidrs = ["153.242.169.1/32"]
+  }
 }

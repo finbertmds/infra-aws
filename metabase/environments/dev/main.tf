@@ -77,6 +77,7 @@ module "stack" {
   log_bucket_retention_days = var.log_bucket_retention_days
 
   # DNS and TLS
+  dns_provider        = var.dns_provider
   route53_zone_name   = var.route53_zone_name
   acm_certificate_arn = var.acm_certificate_arn
   alb_ssl_policy      = var.alb_ssl_policy
