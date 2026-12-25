@@ -5,7 +5,7 @@ mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available
     values = {
-      names = ["ap-southeast-2a", "ap-southeast-2b", "ap-southeast-2c"]
+      names = ["ap-northeast-1a", "ap-northeast-1b", "ap-northeast-1c"]
     }
   }
 
@@ -70,7 +70,7 @@ run "default_dedicated_network" {
       aws_ebs_volume.data.encrypted && aws_ebs_volume.data.type == "gp3" && aws_ebs_volume.data.size == 100 &&
       aws_ebs_volume.data.iops == 3000 && aws_ebs_volume.data.throughput == 125 &&
       aws_ebs_volume.data.final_snapshot == false &&
-      aws_ebs_volume.data.availability_zone == "ap-southeast-2a"
+      aws_ebs_volume.data.availability_zone == "ap-northeast-1a"
     )
     error_message = "Data volume must be encrypted gp3 100 GiB / 3000 IOPS / 125 MiB/s in the node's AZ, no final snapshot by default."
   }
@@ -87,7 +87,7 @@ run "default_dedicated_network" {
   }
 
   assert {
-    condition     = aws_subnet.public[0].availability_zone == "ap-southeast-2a" && !aws_subnet.public[0].map_public_ip_on_launch
+    condition     = aws_subnet.public[0].availability_zone == "ap-northeast-1a" && !aws_subnet.public[0].map_public_ip_on_launch
     error_message = "Subnet must be in the first AZ and not auto-assign public IPs."
   }
 
@@ -132,7 +132,7 @@ run "default_dedicated_network" {
 
   assert {
     condition = (
-      contains(jsondecode(aws_iam_role_policy.node_s3[0].policy).Statement[2].Resource, "arn:aws:s3:::dremio-lab-src-123456789012-ap-southeast-2/*") &&
+      contains(jsondecode(aws_iam_role_policy.node_s3[0].policy).Statement[2].Resource, "arn:aws:s3:::dremio-lab-src-123456789012-ap-northeast-1/*") &&
       !strcontains(aws_iam_role_policy.node_s3[0].policy, "glue:") && !strcontains(aws_iam_role_policy.node_s3[0].policy, "s3:*")
     )
     error_message = "S3 object read must be scoped to the lab bucket; no Glue and no s3:* wildcard."
@@ -140,7 +140,7 @@ run "default_dedicated_network" {
 
   # --- lab bucket --------------------------------------------------------------------
   assert {
-    condition     = aws_s3_bucket.lab[0].bucket == "dremio-lab-src-123456789012-ap-southeast-2" && !aws_s3_bucket.lab[0].force_destroy
+    condition     = aws_s3_bucket.lab[0].bucket == "dremio-lab-src-123456789012-ap-northeast-1" && !aws_s3_bucket.lab[0].force_destroy
     error_message = "Lab bucket name or force_destroy default is wrong."
   }
 
@@ -179,7 +179,7 @@ run "default_dedicated_network" {
 
   # --- outputs -----------------------------------------------------------------------
   assert {
-    condition     = output.lab_bucket_name == "dremio-lab-src-123456789012-ap-southeast-2" && output.tidb_ingress_rule_id == null
+    condition     = output.lab_bucket_name == "dremio-lab-src-123456789012-ap-northeast-1" && output.tidb_ingress_rule_id == null
     error_message = "Outputs lab_bucket_name / tidb_ingress_rule_id are wrong."
   }
 
@@ -241,7 +241,7 @@ run "extra_buckets_and_lab_bucket_write" {
   }
 
   assert {
-    condition     = one([for st in jsondecode(aws_iam_role_policy.node_s3[0].policy).Statement : st.Resource if st.Sid == "DremioWriteLabBucket"]) == ["arn:aws:s3:::dremio-lab-src-123456789012-ap-southeast-2/*"]
+    condition     = one([for st in jsondecode(aws_iam_role_policy.node_s3[0].policy).Statement : st.Resource if st.Sid == "DremioWriteLabBucket"]) == ["arn:aws:s3:::dremio-lab-src-123456789012-ap-northeast-1/*"]
     error_message = "The write statement must cover only the lab bucket objects."
   }
 }
@@ -259,7 +259,7 @@ run "existing_tidb_lab_subnet_with_tidb_rule" {
     values = {
       id                = "subnet-0aaaaaaaaaaaaaaaa"
       vpc_id            = "vpc-0cccccccccccccccc"
-      availability_zone = "ap-southeast-2b"
+      availability_zone = "ap-northeast-1b"
     }
   }
 
@@ -282,7 +282,7 @@ run "existing_tidb_lab_subnet_with_tidb_rule" {
   }
 
   assert {
-    condition     = aws_ebs_volume.data.availability_zone == "ap-southeast-2b" && aws_instance.dremio.availability_zone == "ap-southeast-2b"
+    condition     = aws_ebs_volume.data.availability_zone == "ap-northeast-1b" && aws_instance.dremio.availability_zone == "ap-northeast-1b"
     error_message = "Node and data volume must be in the AZ of the existing subnet."
   }
 
@@ -311,7 +311,7 @@ run "tidb_security_group_in_other_vpc_is_refused" {
     values = {
       id                = "subnet-0aaaaaaaaaaaaaaaa"
       vpc_id            = "vpc-0cccccccccccccccc"
-      availability_zone = "ap-southeast-2b"
+      availability_zone = "ap-northeast-1b"
     }
   }
 

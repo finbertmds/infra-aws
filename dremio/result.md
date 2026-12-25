@@ -112,7 +112,7 @@ ShellCheck được cài qua gói pip `shellcheck-py` vào thư mục Python c�
 - Kết nối TiDB lab và S3 từ Dremio.
 
 ## 8. Assumption cần anh/chị xác nhận
-1. **Region:** mặc định ap-southeast-2 để cùng TiDB lab, trong khi PoC dùng Tokyo. Có sẵn file mẫu cho Tokyo.
+1. **Region:** mặc định ap-northeast-1 (Tokyo) theo yêu cầu người dùng, cùng region PoC. Khi dùng VPC TiDB lab ở Sydney, ghi đè `region = "ap-southeast-2"`.
 2. **Version Dremio:** OSS 26.0.5.
 3. **Cấu hình máy:** 64 GiB RAM, ổ data 100 GiB.
 4. **Truy cập:** chỉ qua SSM, không public HTTPS như nginx của PoC.

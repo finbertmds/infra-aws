@@ -68,7 +68,7 @@ Loại: **C** = Confirmed requirement, **A** = Assumption, **R** = Recommendatio
 | R-03 | Chạy bằng Docker trên 1 EC2 | C | PoC xlsx | `1.目的・範囲` D14 | `nodes.tf`, `templates/bootstrap.sh.tftpl` (Docker + systemd) | Done |
 | R-04 | Version Dremio | Q→A | — | — | Ghim 26.0.5 bằng digest (tag OSS mới nhất trên Docker Hub, 2026-12-17) | Assumption |
 | R-05 | 8 GB RAM / 80 GB disk (cấu hình PoC) | C / X | PoC xlsx | `1.目的・範囲` D14 vs `4.制約事項` D8-D10 | Không sao chép 8 GB: mặc định `r6i.2xlarge` 64 GiB; precondition ≥16 GiB; root 30 + data 100 GiB | Conflict resolved |
-| R-06 | Region ap-northeast-1 | C / X | PoC xlsx; HLD | `1.目的・範囲` D14; HLD p.9 §4.1, p.22 §12.1 | `var.region` mặc định ap-southeast-2 (cùng TiDB lab); ví dụ Tokyo `examples/tokyo-standalone.tfvars.example` | Conflict — đã chốt ap-southeast-2 (2026-12-17) |
+| R-06 | Region ap-northeast-1 | C / X | PoC xlsx; HLD | `1.目的・範囲` D14; HLD p.9 §4.1, p.22 §12.1 | `var.region` mặc định ap-northeast-1 (Tokyo); ví dụ `examples/tokyo-standalone.tfvars.example` | Đã đổi mặc định sang Tokyo theo yêu cầu người dùng |
 | R-07 | Nguồn: bảng TiDB và file S3 | C | PoC xlsx | `1.目的・範囲` D15 | `tidb_security_group_id` (rule 4000), IAM S3 read, bucket lab, `s3_read_bucket_names` | Done (TiDB lab); TiDB thật: Q |
 | R-08 | Truy cập HTTPS qua nginx + domain công khai | C / X | PoC xlsx | `1.目的・範囲` D16 | Không triển khai; thay bằng SSM port forwarding (`lab.py tunnel`) theo ràng buộc bảo mật của nhiệm vụ | Deviation (cố ý) |
 | R-09 | SQL editor/Jobs, preview, export | C | PoC xlsx | `2.利用機能` D8, D11 | Chức năng có sẵn của Dremio OSS | Done (không cần Terraform) |
@@ -103,7 +103,7 @@ Loại: **C** = Confirmed requirement, **A** = Assumption, **R** = Recommendatio
 
 | # | Mâu thuẫn | Lựa chọn | Lý do |
 |---|---|---|---|
-| X-1 | PoC/HLD ở ap-northeast-1 ↔ TiDB lab ở ap-southeast-2 | Mặc định ap-southeast-2, có ví dụ Tokyo | Kết nối TiDB lab (mục tiêu 4) cần cùng region/VPC; đổi `region` là đủ để về Tokyo. **Người dùng đã xác nhận ap-southeast-2 (2026-12-17)** |
+| X-1 | PoC/HLD ở ap-northeast-1 ↔ TiDB lab ở ap-southeast-2 | Mặc định ap-northeast-1 theo yêu cầu mới của người dùng | Cùng region PoC/HLD. Kết nối VPC TiDB lab (mục tiêu 4) cần cùng region; ghi đè `region = "ap-southeast-2"` nếu TiDB lab vẫn ở Sydney |
 | X-2 | PoC 8 GB ↔ hạn chế 8 GB và khuyến nghị 64-128 GB | 64 GiB mặc định, ≥16 GiB bắt buộc | Hạn chế của chính PoC là do bộ nhớ |
 | X-3 | Truy cập public qua nginx ↔ ràng buộc nhiệm vụ "không public UI" | SSM port forwarding | Ràng buộc nhiệm vụ được ưu tiên; nginx/ALB có thể bổ sung sau |
 | X-4 | Quy tắc đặt tên LLD ↔ quy ước repo lab | Quy ước repo lab | Tái sử dụng convention TiDB (ưu tiên 2); tag vẫn theo LLD |

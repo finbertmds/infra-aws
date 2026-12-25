@@ -135,7 +135,7 @@ Không có secret trong repository, user data, SSM document, output hay log: adm
 
 1. Lấy ID từ stack TiDB (chỉ đọc output, không đụng state):
    `terraform -chdir=../tidb/terraform output -raw subnet_id` và `... -raw security_group_id`.
-2. Đặt `region = "ap-southeast-2"`, `existing_subnet_id`, `tidb_security_group_id` trong `lab.auto.tfvars`, `terraform apply`.
+2. Trong `lab.auto.tfvars`, đặt `existing_subnet_id`, `tidb_security_group_id` và ghi đè mặc định Tokyo bằng `region = "ap-southeast-2"` để trùng TiDB lab ở Sydney (hoặc dùng region thực tế của stack TiDB), rồi chạy `terraform apply`.
 3. Stack Dremio thêm **một** rule vào SG TiDB lab: TCP 4000 từ SG Dremio. Rule này thuộc state Dremio, bị xóa khi destroy Dremio. SG TiDB lab không có rule inline nên không có xung đột drift. Nếu stack TiDB thay SG (`create_before_destroy`), chạy lại `terraform apply` ở Dremio.
 4. Bật TiDB bằng lifecycle của TiDB (`python3 scripts/lab.py start` trong `tidb/`), lấy IP: `terraform -chdir=../tidb/terraform output nodes` (`tidb-1.private_ip`).
 5. Trong Dremio: Add Source → MySQL, host = private IP `tidb-1`, port 4000, user chỉ có `SELECT`.

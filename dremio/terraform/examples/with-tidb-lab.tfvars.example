@@ -1,6 +1,7 @@
 # Dremio đặt trong VPC/subnet của TiDB lab (cùng region ap-southeast-2) và được mở
 # một rule TCP 4000 vào Security Group của TiDB lab. Không sửa code/state TiDB:
-# chỉ copy ID từ output của stack TiDB.
+# chỉ copy ID từ output của stack TiDB. Region bên dưới ghi đè mặc định Tokyo
+# của Dremio để trùng stack TiDB; sửa lại nếu TiDB lab dùng region khác.
 #
 #   terraform -chdir=../tidb/terraform output -raw subnet_id
 #   terraform -chdir=../tidb/terraform output -raw security_group_id

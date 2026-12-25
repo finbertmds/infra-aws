@@ -187,6 +187,15 @@ class RunScriptTests(RemoteScriptTestCase):
         self.assertEqual(heap, 16384)
         self.assertEqual(direct, 256 * 1024 - 256 * 1024 // 8 - 16384)
 
+    def test_host_network_container_can_resolve_its_hostname(self):
+        self.flag("mounted")
+        proc = self.run_print(15 * 1024)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        _, _, args = self.plan(proc)
+        hostname = subprocess.check_output(["hostname"], text=True).strip()
+        self.assertEqual(args[args.index("--hostname") + 1], hostname)
+        self.assertEqual(args[args.index("--add-host") + 1], f"{hostname}:127.0.0.1")
+
     def test_auto_memory_16gib_reserves_2gib(self):
         self.flag("mounted")
         heap, direct, _ = self.plan(self.run_print(15 * 1024))

@@ -34,6 +34,8 @@ log() {
   logger -t "$LOG_TAG" -- "$*" || true
 }
 
+trap 'rc=$?; log "error: bootstrap failed at line $LINENO (exit $rc)"; exit "$rc"' ERR
+
 log "mode=$MODE node=$NODE_KEY mount=$MOUNT_POINT image=$DREMIO_IMAGE"
 
 if [ "$MODE" = "first-boot" ]; then
@@ -163,8 +165,19 @@ mountpoint -q "$MOUNT_POINT" || {
 install -d -m 0750 -o "$DREMIO_UID" -g "$DREMIO_UID" "$MOUNT_POINT/dremio" "$MOUNT_POINT/log"
 
 # --- Files: helper scripts, config, systemd unit ---------------------------------------
+configuration_checksum() {
+  # A fresh node has none of these files yet. Skip absent files, while keeping
+  # read failures on existing files fatal under pipefail.
+  local path
+  for path in "$@"; do
+    if [ -f "$path" ]; then
+      cat "$path"
+    fi
+  done | sha256sum
+}
+
 install -d -m 0755 "$CONF_DIR"
-before=$(cat "$CONF_DIR/dremio.env" /etc/systemd/system/dremio.service /usr/local/bin/dremio-lab-run 2>/dev/null | sha256sum)
+before=$(configuration_checksum "$CONF_DIR/dremio.env" /etc/systemd/system/dremio.service /usr/local/bin/dremio-lab-run)
 
 cat >/usr/local/bin/dremio-lab-run.new <<'DREMIO_LAB_RUN_EOF'
 ${run_script}
@@ -213,7 +226,7 @@ StartLimitIntervalSec=0
 WantedBy=multi-user.target
 EOF
 
-after=$(cat "$CONF_DIR/dremio.env" /etc/systemd/system/dremio.service /usr/local/bin/dremio-lab-run 2>/dev/null | sha256sum)
+after=$(configuration_checksum "$CONF_DIR/dremio.env" /etc/systemd/system/dremio.service /usr/local/bin/dremio-lab-run)
 systemctl daemon-reload
 # Enabled: Dremio starts on every boot (PoC: サービス自動起動).
 systemctl enable dremio.service >/dev/null

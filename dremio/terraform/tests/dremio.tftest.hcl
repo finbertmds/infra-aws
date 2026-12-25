@@ -6,7 +6,7 @@ mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available
     values = {
-      names = ["ap-southeast-2a", "ap-southeast-2b"]
+      names = ["ap-northeast-1a", "ap-northeast-1b"]
     }
   }
 
@@ -169,7 +169,7 @@ run "operator_policy_is_scoped" {
   assert {
     condition = contains(
       one([for st in jsondecode(output.operator_policy_json).Statement : st.Resource if st.Sid == "RunCommandsOnNode"]),
-      "arn:aws:ssm:ap-southeast-2:123456789012:document/dremio-lab-configure"
+      "arn:aws:ssm:ap-northeast-1:123456789012:document/dremio-lab-configure"
     )
     error_message = "Operators must be allowed to run the configure document."
   }

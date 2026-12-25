@@ -30,6 +30,7 @@ Trên node: `sudo systemctl status dremio`, `sudo journalctl -u dremio -n 200`, 
 |---|---|---|
 | `start` báo `dremio-lab-services is not installed` | Bootstrap lần đầu lỗi (không tải được Docker/image, đĩa data chưa gắn) hoặc chưa chạy xong | `lab.py logs --bootstrap`; sửa nguyên nhân rồi `lab.py configure` |
 | `start` hết thời gian chờ Web UI (exit 4 trên node) | Dremio khởi động chậm (lần đầu, sau upgrade, KV store lớn) | `lab.py logs`; chạy lại `lab.py start` (không gia hạn phiên) |
+| Service restart liên tục; log có `UnknownHostException: dremio-1` hoặc `Failure retrieving hostname from node` | Hostname node đã đổi nhưng không phân giải được trong container dùng host networking | Bản sửa `dremio-lab-run` truyền `--hostname` và `--add-host <hostname>:127.0.0.1`; cập nhật Terraform rồi `lab.py configure` để cài lại helper |
 | `dremio-lab-run` báo `not a mounted volume` | Ổ data chưa gắn/mount (detach thủ công, fstab lỗi) | `lsblk`, `sudo mount /dremio-data`; kiểm tra `aws_volume_attachment` trong Terraform |
 | `only N MiB RAM; Dremio needs ... 16 GiB` | `instance_type` quá nhỏ (đã chặn bằng precondition, trừ khi AMI/instance đổi ngoài Terraform) | Đổi `instance_type` khi stopped, `terraform apply` |
 | Truy vấn bị hủy vì heap/direct memory | Truy vấn quá nặng so với RAM (PoC: dừng ở ~750k dòng với 8 GB) | Tăng `instance_type`; thêm điều kiện lọc; xem Jobs → profile |
@@ -42,6 +43,30 @@ Trên node: `sudo systemctl status dremio`, `sudo journalctl -u dremio -n 200`, 
 | `stop` exit 4, lịch tự tắt vẫn giữ | Instance chưa `stopped` trong `--timeout` | Chạy lại `lab.py stop`; kiểm tra EC2 console |
 
 ## Áp dụng thay đổi cấu hình (image, bộ nhớ, timeout)
+
+### Bootstrap lần đầu lỗi sau bước tạo XFS
+
+Bootstrap cũ có thể dừng khi tính checksum các file cấu hình chưa tồn tại ở lần
+khởi tạo đầu tiên (`cat ... | sha256sum` kết hợp `set -euo pipefail`). Bản sửa
+bỏ qua file chưa tồn tại. Log chỉ có dòng tạo XFS chưa đủ xác nhận lệnh gây lỗi;
+bản sửa cũng ghi số dòng và exit code nếu bootstrap thất bại.
+
+Khi node còn chạy và SSM online, cập nhật SSM document rồi chạy lại bootstrap:
+
+```bash
+terraform -chdir=terraform plan -out=lab.tfplan
+terraform -chdir=terraform apply lab.tfplan
+python3 scripts/lab.py configure
+python3 scripts/lab.py start
+python3 scripts/lab.py health
+```
+
+Kiểm tra plan trước khi apply. `configure` có thể cài nốt các script còn thiếu;
+`start` sau đó khởi động Dremio và đặt lịch tự tắt. Nếu EC2 đã bị first-boot guard
+tắt khi helper chưa được cài, bật EC2 từ console, chờ SSM online rồi thực hiện các
+bước trên. Không format lại ổ data để xử lý lỗi checksum.
+
+### Cập nhật cấu hình thông thường
 
 User data chỉ chạy ở lần boot đầu, nên sau khi đổi biến:
 

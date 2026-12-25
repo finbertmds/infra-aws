@@ -108,11 +108,17 @@ fi
 
 DATA_DIR="$DATA_MOUNT/dremio"
 LOG_DIR="$DATA_MOUNT/log"
+# Host networking inherits the node hostname, which may not have a DNS record
+# after bootstrap renames the EC2 node. Java resolves its own hostname at startup.
+# Give this single-node container an explicit hostname and local hosts entry.
+NODE_HOSTNAME=$(hostname)
 
 DOCKER_ARGS=(
   run --rm
   --name "$CONTAINER_NAME"
   --network host
+  --hostname "$NODE_HOSTNAME"
+  --add-host "$NODE_HOSTNAME:127.0.0.1"
   --log-driver journald
   --ulimit nofile=65536:65536
   --stop-timeout "$STOP_TIMEOUT"

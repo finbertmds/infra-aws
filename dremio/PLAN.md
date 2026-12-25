@@ -12,7 +12,7 @@ Tài liệu đi kèm: [infra.md](infra.md) (sơ đồ hạ tầng), [docs/requir
 - Kiến trúc chọn: **1 EC2 chạy Dremio OSS bằng Docker + systemd** (giống PoC), nhưng 64 GiB RAM (r6i.2xlarge), ổ data EBS riêng giữ metadata, image ghim theo digest (`dremio/dremio-oss:26.0.5`), không có ingress, truy cập qua **SSM port forwarding**.
 - Tái sử dụng gần như toàn bộ cơ chế vận hành của TiDB lab: phiên 4 giờ, EventBridge Scheduler → SSM Automation tự tắt, khóa và trạng thái phiên trên Parameter Store, CLI Python `scripts/lab.py`, test mock provider và unit test với AWS giả lập.
 - Kết nối TiDB lab: đặt Dremio vào subnet có sẵn của TiDB lab và thêm một rule TCP 4000 vào SG TiDB, chỉ bằng biến đầu vào (không sửa code/state TiDB).
-- Chi phí mặc định (Sydney): ≈ **$62/tháng** với 4 giờ × 20 ngày; ≈ **$12.6/tháng** khi stopped.
+- Chi phí mặc định (Tokyo): ≈ **$62/tháng** với 4 giờ × 20 ngày; ≈ **$12.6/tháng** khi stopped.
 
 ## 2. Document analysis
 
@@ -40,7 +40,7 @@ Bảng đầy đủ 35 dòng (ID, nguồn, trang/sheet/ô, triển khai, trạng
 | R-03 | Docker trên 1 EC2 | PoC xlsx | 1.目的・範囲 D14 | Docker + systemd, `nodes.tf` | Done |
 | R-04 | Version | — | — | 26.0.5 ghim digest | Assumption |
 | R-05 | 8 GB / 80 GB | PoC xlsx | D14 vs 4.制約事項 D8 | r6i.2xlarge 64 GiB, data 100 GiB | Conflict resolved |
-| R-06 | Region Tokyo | PoC; HLD | D14; p.9, p.22 | Mặc định Sydney + ví dụ Tokyo | Conflict — đã chốt ap-southeast-2 (2026-12-17) |
+| R-06 | Region Tokyo | PoC; HLD | D14; p.9, p.22 | Mặc định Tokyo; ghi đè region khi dùng VPC TiDB lab | Đã đổi mặc định sang ap-northeast-1 theo yêu cầu người dùng |
 | R-07 | Nguồn TiDB + S3 | PoC xlsx | 1.目的・範囲 D15 | Rule SG TiDB, IAM S3 read, bucket lab | Done (TiDB lab) |
 | R-08 | HTTPS qua nginx | PoC xlsx | 1.目的・範囲 D16 | Thay bằng SSM port forwarding | Deviation |
 | R-10 | S3 chỉ đọc | PoC xlsx | 2.利用機能 D10 | IAM Get/List | Done |
@@ -110,7 +110,7 @@ Chọn **A — single-node Dremio OSS trên 1 EC2, Docker + systemd**:
 flowchart TB
     USER["Laptop<br/>lab.py start/stop/status/tunnel<br/>Trình duyệt localhost:9047"]
 
-    subgraph AWS["AWS — region mặc định ap-southeast-2"]
+    subgraph AWS["AWS — region mặc định ap-northeast-1"]
         SSM["Systems Manager<br/>Session Manager / Run Command / port forwarding"]
         PS["Parameter Store<br/>/dremio-lab/name/session, lock"]
         SCHED["EventBridge Scheduler<br/>lịch một lần / phiên"]
@@ -281,7 +281,7 @@ dremio/
 
 Quyết định đã chốt:
 
-- Region mặc định **ap-southeast-2** (người dùng xác nhận 2026-12-17) để kết nối TiDB lab; ví dụ Tokyo giữ lại để tham khảo.
+- Region mặc định **ap-northeast-1** (Tokyo, theo yêu cầu mới của người dùng), cùng region PoC/HLD; khi kết nối VPC TiDB lab ở Sydney, ghi đè `region = "ap-southeast-2"`.
 
 Assumptions (cần xác nhận):
 

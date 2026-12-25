@@ -1,5 +1,7 @@
 # Dremio lab trên AWS
 
+**Mới bắt đầu dùng Dremio?** Xem [Hướng dẫn sử dụng cơ bản](docs/getting-started.md): mở Web UI, kết nối S3, thực hành SQL và lưu view để dùng lại.
+
 Chạy các lệnh trong hướng dẫn này từ thư mục `dremio/` (`cd dremio` từ gốc repository). Trên Windows, dùng `python` thay cho `python3` nếu cần.
 
 Stack Terraform độc lập này dựng môi trường **Dremio OSS (bản miễn phí) chạy bằng Docker trên 1 EC2**, giống mô hình của Dremio PoC, để kiểm tra SQL trên dữ liệu TiDB và file S3. Dremio chỉ chạy theo phiên: một lệnh bật, **tự tắt sau 4 giờ** tính từ lúc bắt đầu phiên, có lệnh tắt thủ công. Web UI không mở ra Internet; truy cập qua **SSM port forwarding**. Thiết kế và lý do: [PLAN.md](PLAN.md), [infra.md](infra.md), [docs/](docs/).
@@ -19,14 +21,14 @@ Stack Terraform độc lập này dựng môi trường **Dremio OSS (bản mi�
 | TiDB | Tùy chọn: Dremio vào subnet TiDB lab + một rule TCP 4000 trên SG TiDB |
 | Tự tắt | EventBridge Scheduler (lịch một lần/phiên) → SSM Automation `dremio-lab-stop`: dừng Dremio có timeout, rồi `StopInstances` kể cả khi bước trước lỗi |
 
-Chi phí ước tính (Sydney): ≈ **$62/tháng** khi chạy 4 giờ × 20 ngày, ≈ **$12.6/tháng** khi stopped. Chi tiết: [docs/cost-estimation.md](docs/cost-estimation.md).
+Chi phí ước tính (Tokyo): ≈ **$62/tháng** khi chạy 4 giờ × 20 ngày, ≈ **$12.6/tháng** khi stopped. Chi tiết: [docs/cost-estimation.md](docs/cost-estimation.md).
 
 ## Cấu trúc thư mục
 
 | Đường dẫn | Nội dung |
 |---|---|
 | `terraform/` | Root module: mạng, SG, IAM, EC2, EBS, S3, bootstrap, tự tắt |
-| `terraform/lab.auto.tfvars.example`, `terraform/examples/` | Mẫu biến: TiDB lab, Tokyo, cấu hình tiết kiệm 32 GiB |
+| `terraform/lab.auto.tfvars.example`, `terraform/examples/` | Mẫu biến: TiDB lab, Tokyo, dev 16 GiB, cấu hình tiết kiệm 32 GiB |
 | `terraform/tests/` | `terraform test` với `mock_provider` |
 | `scripts/lab.py`, `scripts/dremiolab/` | CLI: `start`, `stop`, `status`, `configure`, `health`, `logs`, `tunnel` |
 | `scripts/remote/` | Script trên node: `dremio-lab-run` (ExecStart), `dremio-lab-services` |
@@ -67,7 +69,7 @@ Mở `terraform/lab.auto.tfvars`, điền `account_id`. Các biến thường d�
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `region` | `ap-southeast-2` | Phải trùng region TiDB lab nếu muốn kết nối TiDB lab; PoC dùng `ap-northeast-1` |
+| `region` | `ap-northeast-1` | Phải trùng region TiDB lab nếu muốn kết nối TiDB lab; PoC dùng `ap-northeast-1` |
 | `instance_type` | `r6i.2xlarge` | ≥ 16 GiB RAM, x86_64 |
 | `data_volume_gb` | `100` | Ổ `/dremio-data` |
 | `session_duration_minutes` | `240` | Thời lượng phiên trước khi tự tắt |
@@ -76,6 +78,21 @@ Mở `terraform/lab.auto.tfvars`, điền `account_id`. Các biến thường d�
 | `dremio_image` | 26.0.5 ghim digest | Đổi khi nâng cấp ([docs/troubleshooting.md](docs/troubleshooting.md#nâng-cấp-dremio)) |
 
 Ví dụ khác: `terraform/examples/*.tfvars.example`.
+
+### Instance nhỏ hơn cho dev thử nghiệm
+
+| Mẫu | Instance | RAM | Data EBS | Tự tắt mỗi phiên | Phù hợp |
+|---|---|---|---|---|---|
+| [dev-16gb](terraform/examples/dev-16gb.tfvars.example) | `t3.xlarge` (4 vCPU) | 16 GiB | 50 GiB | 60 phút | Thử Web UI, kết nối TiDB/S3, SQL trên dữ liệu nhỏ |
+| [economy-32gb](terraform/examples/economy-32gb.tfvars.example) | `r6i.xlarge` (4 vCPU) | 32 GiB | 50 GiB | 240 phút | Thử SQL cần nhiều RAM hơn |
+
+Để dùng mẫu dev cho stack mới:
+
+```bash
+cp terraform/examples/dev-16gb.tfvars.example terraform/lab.auto.tfvars
+```
+
+Sửa `account_id` trước khi chạy plan/apply. Nếu đã có `lab.auto.tfvars`, chép các biến cần đổi vào file hiện tại để giữ cấu hình tài khoản, mạng và nguồn S3. Cả hai mẫu kế thừa region mặc định Tokyo. Stack yêu cầu tối thiểu 16 GiB RAM và x86_64; mẫu 16 GiB chỉ dành cho thử nghiệm nhẹ. [T3 dùng CPU credit](https://aws.amazon.com/ec2/instance-types/t3/); chế độ Unlimited có thể phát sinh phí credit khi CPU cao kéo dài.
 
 ## Terraform init, plan, apply
 
@@ -190,7 +207,7 @@ Bucket chỉ đọc mặc định (như PoC). Bucket có sẵn khác: thêm tên
    terraform -chdir=../tidb/terraform output -raw security_group_id
    ```
 
-2. Điền vào `terraform/lab.auto.tfvars` (xem `terraform/examples/with-tidb-lab.tfvars.example`):
+2. Điền vào `terraform/lab.auto.tfvars` (xem `terraform/examples/with-tidb-lab.tfvars.example`). Ví dụ dưới dùng Sydney để trùng TiDB lab, ghi đè mặc định Tokyo của Dremio:
 
    ```hcl
    region                 = "ap-southeast-2"
@@ -268,7 +285,7 @@ python3 scripts/lab.py stop
 ```
 
 ```bash
-terraform -chdir=terraform destroy
+terraform -chdir=terraform destroy -auto-approve
 ```
 
 `destroy` xóa ổ dữ liệu (metadata, admin, source). Giữ lại: đặt `data_volume_final_snapshot = true` và `apply` trước khi destroy, hoặc snapshot thủ công ([docs/troubleshooting.md](docs/troubleshooting.md#snapshot-và-khôi-phục-dữ-liệu)). Bucket lab còn object sẽ làm destroy lỗi trừ khi `lab_bucket_force_destroy = true`. Tham số phiên `/dremio-lab/<name>/session` do CLI tạo; xóa thủ công nếu muốn.

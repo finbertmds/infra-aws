@@ -1,6 +1,6 @@
 # Hạ tầng Dremio lab trên AWS
 
-Sơ đồ và mô tả hạ tầng của stack `dremio/`: **1 EC2 chạy Dremio OSS bằng Docker**, ổ dữ liệu EBS riêng, truy cập qua SSM, tự tắt sau 4 giờ. Region mặc định `ap-southeast-2` (cùng TiDB lab), có thể đổi. Tài liệu mô tả thiết kế; **chưa có tài nguyên nào được triển khai trên AWS**. Chi tiết kỹ thuật: [docs/architecture.md](docs/architecture.md).
+Sơ đồ và mô tả hạ tầng của stack `dremio/`: **1 EC2 chạy Dremio OSS bằng Docker**, ổ dữ liệu EBS riêng, truy cập qua SSM, tự tắt sau 4 giờ. Region mặc định `ap-northeast-1` (Tokyo), có thể đổi; khi dùng VPC TiDB lab, phải đặt region trùng stack TiDB. Tài liệu mô tả thiết kế; **chưa có tài nguyên nào được triển khai trên AWS**. Chi tiết kỹ thuật: [docs/architecture.md](docs/architecture.md).
 
 ## Sơ đồ hạ tầng
 
@@ -8,7 +8,7 @@ Sơ đồ và mô tả hạ tầng của stack `dremio/`: **1 EC2 chạy Dremio 
 flowchart TB
     USER["Máy của bạn<br/>python3 scripts/lab.py start / stop / status / tunnel<br/>Trình duyệt http://localhost:9047"]
 
-    subgraph AWS["AWS — ap-southeast-2 (mặc định)"]
+    subgraph AWS["AWS — ap-northeast-1 (mặc định)"]
         SSM["Systems Manager<br/>Session Manager · Run Command · port forwarding"]
         PARAM["Parameter Store<br/>/dremio-lab/name/session · lock"]
         TIMER["EventBridge Scheduler<br/>lịch một lần mỗi phiên (4 giờ)"]
@@ -63,7 +63,7 @@ Mũi tên tới Internet Gateway là traffic đi ra. Không có rule inbound nà
 | Truy cập | SSM Session Manager và port forwarding; SG không ingress |
 | S3 | Bucket lab chỉ đọc; thêm bucket có sẵn bằng `s3_read_bucket_names` |
 | Tự tắt | 240 phút từ lúc `start`, EventBridge Scheduler → SSM Automation |
-| Chi phí | ≈ $62/tháng (4 giờ × 20 ngày, Sydney); ≈ $12.6/tháng khi stopped |
+| Chi phí | ≈ $62/tháng (4 giờ × 20 ngày, Tokyo); ≈ $12.6/tháng khi stopped |
 
 ## Luồng mạng
 
