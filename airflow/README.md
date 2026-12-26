@@ -6,7 +6,7 @@ Region mặc định: **Tokyo (`ap-northeast-1`)**. Nếu đã có `lab.auto.tfv
 
 Chạy các lệnh từ thư mục `airflow/` (zsh/bash trên macOS hoặc Linux; `cd airflow` từ gốc repository). Cần `python3` 3.9+.
 
-Stack Terraform độc lập này dựng **Apache Airflow 3.2.2 (CeleryExecutor) bằng Docker Compose trên 1 EC2**: api-server, scheduler, dag-processor, triggerer, Celery worker, Postgres 16, Redis 7.2. DAG lấy từ S3, log task đẩy lên S3, secret sinh trên node và lưu SSM SecureString, UI qua **SSM port forwarding**. Tự tắt sau **4 giờ**. Thiết kế: [PLAN.md](PLAN.md), [infra.md](infra.md), [docs/](docs/); tích hợp: [../data-platform-docs/MASTER_PLAN.md](../data-platform-docs/MASTER_PLAN.md).
+Stack Terraform độc lập này dựng **Apache Airflow 3.2.2 (CeleryExecutor) bằng Docker Compose trên 1 EC2**: api-server, scheduler, dag-processor, triggerer, Celery worker, Postgres 16, Redis 7.2. DAG lấy từ S3, log task đẩy lên S3, secret sinh trên node và lưu SSM SecureString, UI qua **SSM port forwarding**, hoặc [HTTPS public](docs/public-https.md) tại `https://airflow.finbert.ngo` khi bật `enable_public_https`. Tự tắt sau **4 giờ**. Thiết kế: [PLAN.md](PLAN.md), [infra.md](infra.md), [docs/](docs/); tích hợp: [../data-platform-docs/MASTER_PLAN.md](../data-platform-docs/MASTER_PLAN.md).
 
 > **Trạng thái kiểm chứng.** Đã chạy cục bộ: `terraform validate`, `terraform test` (mock, 20 run), unit test Python (lifecycle, CLI, script node với binary giả, logic Airbyte job với API giả, cấu trúc DAG với stub Airflow), kiểm tra Compose bằng PyYAML, `bash -n`, ShellCheck. **Chưa chạy trên AWS; chưa import DAG bằng Airflow thật** (Airflow 3.2 không chạy trên Windows, máy không có Docker).
 
@@ -19,7 +19,7 @@ Stack Terraform độc lập này dựng **Apache Airflow 3.2.2 (CeleryExecutor)
 | Executor | CeleryExecutor + Redis; auth manager FAB (user `admin`) |
 | Dữ liệu | EBS gp3 30 GiB `/airflow-data`: Postgres, DAG, log, secret (0600), Docker data-root |
 | S3 | `airflow-lab-dags-<account>-<region>` (DAG, versioning), `airflow-lab-logs-…` (remote log, 90d Glacier, 365d xóa) |
-| Mạng | VPC riêng `10.45.0.0/16` hoặc subnet chung (TiDB lab); SG không ingress; api-server bind `127.0.0.1:8080` |
+| Mạng | VPC riêng `10.45.0.0/16` hoặc subnet chung (TiDB lab); SG không ingress; api-server bind `127.0.0.1:8080` (khi bật HTTPS: mọi interface, SG chỉ nhận 8080 từ ALB) |
 | Tích hợp | Connection `airbyte_default` tự tạo từ SSM (client Airbyte); rule SG tới Airbyte 8000, TiDB 4000, Dremio 9047/32010 (tùy chọn) |
 | Tự tắt | Scheduler → Automation `airflow-lab-stop`: dừng scheduler → drain worker → api-server → Redis/Postgres → `StopInstances` |
 
@@ -102,6 +102,10 @@ python3 scripts/lab.py tunnel
 
 Mở `http://localhost:8080`. REST API: `http://localhost:8080/api/v2`.
 
+## HTTPS public với domain riêng
+
+Terraform tạo ACM certificate, ALB và hai bản ghi Cloudflare (xác thực ACM và `airflow.finbert.ngo`). Gộp [mẫu public-https](terraform/examples/public-https.tfvars.example) vào `terraform/lab.auto.tfvars`, đặt `CLOUDFLARE_API_TOKEN` rồi chạy init/plan/apply như trên. Chi tiết: [docs/public-https.md](docs/public-https.md).
+
 ## Lấy thông tin đăng nhập ban đầu an toàn
 
 User: `admin`. Mật khẩu sinh ngẫu nhiên trên node ở lần đầu, lưu SSM SecureString (không có trong state/log):
@@ -172,7 +176,7 @@ aws ec2 describe-instances --instance-ids "$(terraform -chdir=terraform output -
 aws ec2 describe-volumes --filters Name=tag:AirflowLabCluster,Values=airflow-lab --query "Volumes[].[VolumeId,Size,State]" --output table
 ```
 
-Khi stopped chỉ còn EBS 60 GB (≈ $5.8/tháng) và S3.
+Khi stopped chỉ còn EBS 60 GB (≈ $5.8/tháng) và S3; nếu bật HTTPS public, ALB và public IPv4 của nó vẫn tính phí.
 
 ## Kiểm tra cục bộ (không gọi AWS)
 

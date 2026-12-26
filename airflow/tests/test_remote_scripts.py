@@ -197,6 +197,7 @@ class UpTests(ServicesTestCase):
         self.assertIn("AIRFLOW__CORE__FERNET_KEY=", env)
         self.assertIn("AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:", env)
         self.assertNotIn("AIRFLOW_CONN_AIRBYTE_DEFAULT", env)
+        self.assertNotIn("AIRFLOW__API__BASE_URL", env)
         self.assertIn("POSTGRES_PASSWORD=", (secrets / "postgres.env").read_text())
         calls = self.calls()
         build = [c for c in calls if c.startswith("docker build")]
@@ -235,6 +236,15 @@ class UpTests(ServicesTestCase):
         self.assertEqual((self.data / "secrets" / "fernet-key").read_text(), "restored-fernet-key")
         self.assertFalse(any(c.startswith("openssl") for c in self.calls()))
         self.assertIn("restored from SSM", proc.stdout)
+
+    def test_public_base_url_reaches_airflow(self):
+        self.flag("mounted")
+        self.set_health(HEALTHY)
+        self.write_env(AIRFLOW_LAB_BASE_URL="https://airflow.finbert.ngo")
+        proc = self.run_script("up")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        env = (self.data / "secrets" / "airflow.env").read_text().splitlines()
+        self.assertIn("AIRFLOW__API__BASE_URL=https://airflow.finbert.ngo", env)
 
     def test_airbyte_connection_from_ssm(self):
         self.flag("mounted")
@@ -365,11 +375,11 @@ class ComposeFileTests(unittest.TestCase):
         self.assertEqual(len(schedulers), 1)
         self.assertNotIn("deploy", self.services["airflow-scheduler"])
 
-    def test_only_the_api_server_is_published_and_only_on_localhost(self):
+    def test_only_the_api_server_is_published_and_on_localhost_by_default(self):
         for name, svc in self.services.items():
             ports = svc.get("ports", [])
             if name == "airflow-apiserver":
-                self.assertEqual(ports, ["127.0.0.1:8080:8080"])
+                self.assertEqual(ports, ["${AIRFLOW_LAB_WEB_BIND:-127.0.0.1}:8080:8080"])
             else:
                 self.assertEqual(ports, [], f"{name} must not publish ports")
 
@@ -380,7 +390,10 @@ class ComposeFileTests(unittest.TestCase):
         self.assertEqual(env["AIRFLOW__CORE__EXECUTION_API_SERVER_URL"], "http://airflow-apiserver:8080/execution/")
         self.assertEqual(env["AIRFLOW__CORE__LOAD_EXAMPLES"], "false")
         self.assertEqual(env["AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION"], "true")
-        self.assertEqual(self.services["airflow-apiserver"]["command"], "api-server")
+        self.assertEqual(self.services["airflow-apiserver"]["command"], "api-server --proxy-headers")
+        api_env = self.services["airflow-apiserver"]["environment"]
+        self.assertEqual(api_env["FORWARDED_ALLOW_IPS"], "${AIRFLOW_LAB_FORWARDED_ALLOW_IPS:-127.0.0.1}")
+        self.assertNotIn("FORWARDED_ALLOW_IPS", env)
         self.assertEqual(self.services["airflow-dag-processor"]["command"], "dag-processor")
         self.assertNotIn("webserver", json.dumps(self.doc))
 

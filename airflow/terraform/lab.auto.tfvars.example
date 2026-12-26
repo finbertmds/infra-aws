@@ -29,6 +29,14 @@ account_id = "123456789012"
 # Tùy chọn: thời lượng phiên (phút). Mặc định 240.
 # session_duration_minutes = 240
 
+# Tùy chọn: HTTPS public qua ACM + ALB + DNS Cloudflare (mặc định tắt).
+# Xem examples/public-https.tfvars.example và ../docs/public-https.md.
+# Cần CLOUDFLARE_API_TOKEN trong môi trường; không ghi token vào file này.
+# enable_public_https   = true
+# https_domain_name     = "airflow.finbert.ngo"
+# cloudflare_zone_name  = "finbert.ngo"
+# https_alb_subnet_cidr = "10.45.2.0/24"
+
 # --- Tích hợp (cùng subnet với Airbyte/TiDB/Dremio) --------------------------------------
 # existing_subnet_id                   = "subnet-0123456789abcdef0"   # tidb output subnet_id
 # airbyte_security_group_id            = "sg-0123456789abcdef0"       # airbyte output security_group_id

@@ -90,6 +90,7 @@ CONSTRAINTS_URL=""
 REGION=""
 SECRETS_PREFIX=""
 DAGS_BUCKET=""
+BASE_URL=""
 AIRBYTE_API_URL=""
 AIRBYTE_CREDENTIALS_PREFIX=""
 STOP_TIMEOUT="60"
@@ -105,6 +106,7 @@ if [ -r "$ENV_FILE" ]; then
       AIRFLOW_LAB_REGION) REGION=$value ;;
       AIRFLOW_LAB_SECRETS_PREFIX) SECRETS_PREFIX=$value ;;
       AIRFLOW_LAB_DAGS_BUCKET) DAGS_BUCKET=$value ;;
+      AIRFLOW_LAB_BASE_URL) BASE_URL=$value ;;
       AIRFLOW_LAB_AIRBYTE_API_URL) AIRBYTE_API_URL=$value ;;
       AIRFLOW_LAB_AIRBYTE_CREDENTIALS_PREFIX) AIRBYTE_CREDENTIALS_PREFIX=$value ;;
       AIRFLOW_LAB_STOP_TIMEOUT) STOP_TIMEOUT=$value ;;
@@ -231,6 +233,9 @@ render_env_files() {
       echo "AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:$pw@postgres/airflow"
       echo "AIRFLOW__CELERY__RESULT_BACKEND=db+postgresql+psycopg2://airflow:$pw@postgres/airflow"
       echo "_AIRFLOW_LAB_ADMIN_PASSWORD=$(cat "$SECRETS_DIR/admin-password")"
+      if [ -n "$BASE_URL" ]; then
+        echo "AIRFLOW__API__BASE_URL=$BASE_URL"
+      fi
       if [ -n "$conn" ]; then
         echo "AIRFLOW_CONN_AIRBYTE_DEFAULT=$conn"
       fi

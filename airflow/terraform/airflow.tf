@@ -34,6 +34,9 @@ locals {
     "AIRFLOW_LAB_TASK_DRAIN=${var.task_drain_seconds}",
     "AIRFLOW_LAB_SECRETS_PREFIX=${local.secrets_parameter_prefix}",
     "AIRFLOW_LAB_DAGS_BUCKET=${aws_s3_bucket.lab["dags"].bucket}",
+    "AIRFLOW_LAB_WEB_BIND=${var.enable_public_https ? "0.0.0.0" : "127.0.0.1"}",
+    "AIRFLOW_LAB_FORWARDED_ALLOW_IPS=${var.enable_public_https ? "*" : "127.0.0.1"}",
+    "AIRFLOW_LAB_BASE_URL=${var.enable_public_https ? "https://${var.https_domain_name}" : ""}",
     "AIRFLOW_LAB_AIRBYTE_API_URL=${var.airbyte_api_url == null ? "" : var.airbyte_api_url}",
     "AIRFLOW_LAB_AIRBYTE_CREDENTIALS_PREFIX=${var.airbyte_credentials_parameter_prefix == null ? "" : var.airbyte_credentials_parameter_prefix}",
   ])

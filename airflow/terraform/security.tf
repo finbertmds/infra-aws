@@ -1,6 +1,8 @@
-# Security group of the Airflow node: no ingress at all. The api-server listens
+# Security group of the Airflow node: no ingress by default. The api-server listens
 # on 127.0.0.1:8080 only and is reached through SSM port forwarding; Postgres
-# and Redis are on the Compose network and never published.
+# and Redis are on the Compose network and never published. With
+# enable_public_https the api-server listens on every interface and the module
+# adds one rule: TCP 8080 from the ALB security group only.
 #
 # Integration rules are added to OTHER stacks' security groups (same pattern as
 # Dremio -> TiDB): each is one separate rule resource owned by this stack, the

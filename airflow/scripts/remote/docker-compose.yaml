@@ -4,7 +4,7 @@
 # scheduler, dag-processor, triggerer, Celery worker.
 # Lab changes: pinned images (incl. a locally built image with pinned providers),
 # secrets from a 0600 env file instead of defaults, api-server published on
-# 127.0.0.1 only, data on the EBS data volume, no flower/airflow-cli services,
+# 127.0.0.1 only (unless public HTTPS is enabled), data on the EBS data volume, no flower/airflow-cli services,
 # airflow-init only migrates the DB and creates the admin when missing.
 #
 # Installed to /airflow-data/compose/docker-compose.yaml by the bootstrap; the
@@ -77,9 +77,15 @@ services:
 
   airflow-apiserver:
     <<: *airflow-common
-    command: api-server
+    command: api-server --proxy-headers
+    environment:
+      <<: *airflow-common-env
+      # Trust X-Forwarded-* only when the ALB (sole network client allowed by the
+      # security group) is in front; localhost otherwise.
+      FORWARDED_ALLOW_IPS: ${AIRFLOW_LAB_FORWARDED_ALLOW_IPS:-127.0.0.1}
+    # 127.0.0.1 (SSM tunnel only) unless public HTTPS is enabled.
     ports:
-      - "127.0.0.1:8080:8080"
+      - "${AIRFLOW_LAB_WEB_BIND:-127.0.0.1}:8080:8080"
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
       interval: 30s

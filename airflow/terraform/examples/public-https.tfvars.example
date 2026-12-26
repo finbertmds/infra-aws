@@ -1,0 +1,15 @@
+# Gộp các dòng này vào terraform/lab.auto.tfvars hiện tại. Cùng state, cùng lệnh plan/apply.
+# Token Cloudflare chỉ đặt trong biến môi trường CLOUDFLARE_API_TOKEN.
+enable_public_https  = true
+https_domain_name    = "airflow.finbert.ngo"
+cloudflare_zone_name = "finbert.ngo"
+
+# Subnet trống trong VPC lab, khác subnet node 10.45.1.0/24.
+# Nếu dùng existing_subnet_id (VPC TiDB), thay bằng dải trống trong VPC đó, ví dụ 10.42.x.0/24,
+# và khác dải mà Airbyte/Dremio đã dùng cho ALB của chúng.
+https_alb_subnet_cidr = "10.45.2.0/24"
+
+# Mặc định ALB nhận mọi IP trên 80/443. Nên giới hạn nếu chỉ dùng từ IP cố định:
+# https_allowed_ipv4_cidrs = ["203.0.113.10/32"]
+# https_alb_availability_zone = "ap-northeast-1c"
+# https_access_log_retention_days = 30

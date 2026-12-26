@@ -8,6 +8,7 @@ Tổng quan: [../infra.md](../infra.md). Tích hợp: [../../data-platform-docs/
 |---|---|---|
 | Mạng | VPC 10.45.0.0/16 hoặc subnet có sẵn | `terraform/network.tf` |
 | SG | `<name>-airflow`: không ingress; rule trên SG Airbyte (8000), TiDB (4000), Dremio (9047, 32010) tùy chọn, kiểm tra cùng VPC | `terraform/security.tf` |
+| HTTPS public (tùy chọn) | ACM, ALB, DNS Cloudflare, bucket access log; [hướng dẫn](public-https.md) | `terraform/https.tf`, `terraform/modules/public_https/` |
 | IAM | SSM core; S3 đọc DAG, RW log, đọc bucket validate; SSM Get/Put `/airflow-lab/<name>/secrets/*`; SSM Get client-id/secret của Airbyte | `terraform/iam_nodes.tf` |
 | EC2 + EBS | `airflow-1` m6i.large; root 30 GiB; data 30 GiB | `terraform/nodes.tf` |
 | S3 | dags (versioning, bản cũ 30 ngày), logs (versioning, 90d Glacier, 365d xóa); DAG mẫu upload bằng `aws_s3_object` | `terraform/storage.tf` |
@@ -55,7 +56,8 @@ DAG đang chạy: task chưa xong sau drain bị đánh dấu lỗi/retry theo `
 
 ## 5. Bảo mật
 
-- Không ingress; api-server chỉ `127.0.0.1:8080`; Postgres/Redis không publish.
+- Mặc định không ingress; api-server chỉ `127.0.0.1:8080`; Postgres/Redis không publish.
+- Khi bật `enable_public_https`: api-server nghe mọi interface, SG node chỉ nhận TCP 8080 từ SG của ALB; ALB chặn `/execution` (API nội bộ của worker).
 - IMDSv2 hop 2 (container trên bridge dùng instance role).
 - Secret sinh trên node, không vào state/user data/.env Compose/log; file 0600; SecureString.
 - Airflow chỉ đọc `client-id`/`client-secret` của Airbyte (không đọc admin password Airbyte).
