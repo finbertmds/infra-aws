@@ -18,7 +18,7 @@ Stack Terraform độc lập này dựng **Airbyte 2.1.1 (Community, auth bật)
 | Airbyte | abctl `v0.30.4` (sha256 kiểm tra) → kind cluster → Helm chart V2 `2.1.1`; `worker.maxSyncWorkers = 2` |
 | Dữ liệu | EBS gp3 100 GiB mã hóa `/airbyte-data`: Docker data-root (kind node, images), abctl home (Postgres metadata DB) |
 | S3 | `airbyte-lab-state-logs-<account>-<region>` (logs/state, instanceProfile), `airbyte-lab-destination-<account>-<region>` (S3 destination) |
-| Mạng | VPC riêng `10.44.0.0/16` hoặc subnet TiDB lab (`existing_subnet_id`); không NAT; SG không ingress |
+| Mạng | VPC riêng `10.44.0.0/16` (nối VPC khác bằng [`data-platform-network/`](../data-platform-network/README.md)); không NAT; SG không ingress |
 | Credential | Node chép `abctl local credentials` vào SSM SecureString `/airbyte-lab/<name>/credentials/*`; không có trong Terraform state |
 | Tự tắt | EventBridge Scheduler → SSM Automation `airbyte-lab-stop`: drain sync, stop kind node, `StopInstances` |
 
@@ -49,7 +49,7 @@ aws sts get-caller-identity
 cp -n terraform/lab.auto.tfvars.example terraform/lab.auto.tfvars
 ```
 
-Điền `account_id` và `admin_email`. Muốn kết nối TiDB/Airflow qua private IP: thêm `existing_subnet_id` và `tidb_security_group_id` (xem `terraform/examples/shared-tidb-lab-subnet.tfvars.example`). Các biến khác có mô tả trong `terraform/variables.tf`.
+Điền `account_id` và `admin_email`. Muốn kết nối TiDB/Airflow qua private IP: giữ VPC riêng và dùng stack [`data-platform-network/`](../data-platform-network/README.md). Tùy chọn cũ là chung VPC với TiDB (`terraform/examples/shared-tidb-lab-subnet.tfvars.example`). Các biến khác có mô tả trong `terraform/variables.tf`.
 
 ## Terraform init, plan, apply
 
@@ -162,7 +162,7 @@ Log/state nằm trên S3 bucket state/logs. Khôi phục, nâng cấp: [docs/tro
 
 ## Terraform destroy
 
-Nếu Airflow đang dùng Airbyte (rule SG trên SG Airbyte), destroy Airflow trước. Nếu Airbyte nằm trong subnet TiDB lab, destroy Airbyte trước TiDB.
+Destroy `data-platform-network/` trước nếu đang dùng. Nếu Airflow nằm chung VPC hoặc thêm rule vào SG Airbyte, destroy Airflow trước. Nếu Airbyte nằm trong subnet TiDB lab, destroy Airbyte trước TiDB.
 
 ```bash
 python3 scripts/lab.py stop

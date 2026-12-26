@@ -19,7 +19,7 @@ Stack Terraform độc lập này dựng **Apache Airflow 3.2.2 (CeleryExecutor)
 | Executor | CeleryExecutor + Redis; auth manager FAB (user `admin`) |
 | Dữ liệu | EBS gp3 30 GiB `/airflow-data`: Postgres, DAG, log, secret (0600), Docker data-root |
 | S3 | `airflow-lab-dags-<account>-<region>` (DAG, versioning), `airflow-lab-logs-…` (remote log, 90d Glacier, 365d xóa) |
-| Mạng | VPC riêng `10.45.0.0/16` hoặc subnet chung (TiDB lab); SG không ingress; api-server bind `127.0.0.1:8080` (khi bật HTTPS: mọi interface, SG chỉ nhận 8080 từ ALB) |
+| Mạng | VPC riêng `10.45.0.0/16` (nối VPC khác bằng [`data-platform-network/`](../data-platform-network/README.md)); SG không ingress; api-server bind `127.0.0.1:8080` (khi bật HTTPS: mọi interface, SG chỉ nhận 8080 từ ALB) |
 | Tích hợp | Connection `airbyte_default` tự tạo từ SSM (client Airbyte); rule SG tới Airbyte 8000, TiDB 4000, Dremio 9047/32010 (tùy chọn) |
 | Tự tắt | Scheduler → Automation `airflow-lab-stop`: dừng scheduler → drain worker → api-server → Redis/Postgres → `StopInstances` |
 

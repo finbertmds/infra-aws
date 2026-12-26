@@ -86,3 +86,50 @@ resource "aws_iam_instance_profile" "node" {
   name = "${local.name}-node"
   role = aws_iam_role.node.name
 }
+
+# --- Cross-account access to the API credentials (off by default) -----------------
+# Airflow in another account assumes this role to read client-id/client-secret.
+# (Sharing SecureString parameters through RAM would need the advanced tier and a
+# customer managed KMS key.) The admin email/password are never readable here.
+
+resource "aws_iam_role" "credentials_reader" {
+  count = length(var.credentials_reader_role_arns) > 0 ? 1 : 0
+
+  name        = "${local.name}-credentials-reader"
+  description = "Read the Airbyte API client-id/client-secret from another account"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "ListedRolesOnly"
+        Effect    = "Allow"
+        Principal = { AWS = distinct([for arn in var.credentials_reader_role_arns : "arn:aws:iam::${split(":", arn)[4]}:root"]) }
+        Action    = "sts:AssumeRole"
+        Condition = { ArnEquals = { "aws:PrincipalArn" = var.credentials_reader_role_arns } }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "credentials_reader" {
+  count = length(var.credentials_reader_role_arns) > 0 ? 1 : 0
+
+  name = "read-airbyte-client-credentials"
+  role = aws_iam_role.credentials_reader[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ReadClientCredentials"
+        Effect = "Allow"
+        Action = ["ssm:GetParameter"]
+        Resource = [
+          for key in ["client-id", "client-secret"] :
+          "arn:aws:ssm:${var.region}:${var.account_id}:parameter${local.credentials_parameter_prefix}/${key}"
+        ]
+      }
+    ]
+  })
+}

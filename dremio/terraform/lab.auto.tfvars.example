@@ -35,6 +35,7 @@ account_id = "123456789012"
 # session_duration_minutes = 240
 
 # --- Kết nối TiDB lab (cùng VPC) ------------------------------------------------------
+# Chung VPC, tùy chọn cũ. Mặc định: VPC riêng, nối bằng data-platform-network/.
 # Lấy giá trị từ output của stack TiDB (không đọc state TiDB, chỉ copy ID):
 #   terraform -chdir=../tidb/terraform output -raw subnet_id
 #   terraform -chdir=../tidb/terraform output -raw security_group_id

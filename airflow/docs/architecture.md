@@ -7,7 +7,7 @@ Tổng quan: [../infra.md](../infra.md). Tích hợp: [../../data-platform-docs/
 | Thành phần | Tài nguyên | File |
 |---|---|---|
 | Mạng | VPC 10.45.0.0/16 hoặc subnet có sẵn | `terraform/network.tf` |
-| SG | `<name>-airflow`: không ingress; rule trên SG Airbyte (8000), TiDB (4000), Dremio (9047, 32010) tùy chọn, kiểm tra cùng VPC | `terraform/security.tf` |
+| SG | `<name>-airflow`: không ingress; rule trên SG Airbyte (8000), TiDB (4000), Dremio (9047, 32010) tùy chọn, chỉ khi chung VPC; VPC riêng thì rule thuộc `data-platform-network/` | `terraform/security.tf` |
 | HTTPS public (tùy chọn) | ACM, ALB, DNS Cloudflare, bucket access log; [hướng dẫn](public-https.md) | `terraform/https.tf`, `terraform/modules/public_https/` |
 | IAM | SSM core; S3 đọc DAG, RW log, đọc bucket validate; SSM Get/Put `/airflow-lab/<name>/secrets/*`; SSM Get client-id/secret của Airbyte | `terraform/iam_nodes.tf` |
 | EC2 + EBS | `airflow-1` m6i.large; root 30 GiB; data 30 GiB | `terraform/nodes.tf` |

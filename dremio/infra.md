@@ -17,7 +17,7 @@ flowchart TB
         EC2API["EC2 API<br/>StartInstances / StopInstances"]
         S3["S3 bucket lab<br/>private · SSE · chỉ TLS"]
 
-        subgraph VPC["VPC riêng 10.43.0.0/16 (hoặc VPC TiDB lab)"]
+        subgraph VPC["VPC riêng 10.43.0.0/16"]
             IGW["Internet Gateway<br/>(chỉ đi ra)"]
             S3EP["S3 gateway endpoint"]
 
@@ -27,7 +27,7 @@ flowchart TB
                 DATA[("Data gp3 100 GiB mã hóa (aws_ebs_volume)<br/>/dremio-data: KV store · dist · spill · log")]
             end
 
-            TIDB["TiDB lab tidb-1 :4000<br/>(tùy chọn, khi Dremio dùng subnet TiDB lab)"]
+            TIDB["TiDB lab tidb-1 :4000<br/>(tùy chọn, VPC khác, qua peering)"]
         end
     end
 

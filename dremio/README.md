@@ -18,7 +18,7 @@ Stack Terraform độc lập này dựng môi trường **Dremio OSS (bản mi�
 | Mạng | VPC riêng `10.43.0.0/16`, public subnet một AZ, IGW, S3 gateway endpoint, không NAT; hoặc subnet có sẵn (TiDB lab) |
 | Truy cập | SSM Session Manager / port forwarding: 9047 Web UI, 31010 JDBC/ODBC, 32010 Arrow Flight. Security Group không có ingress |
 | S3 | Bucket lab chỉ đọc `dremio-lab-src-<account>-<region>`; thêm bucket có sẵn qua `s3_read_bucket_names` |
-| TiDB | Tùy chọn: Dremio vào subnet TiDB lab + một rule TCP 4000 trên SG TiDB |
+| TiDB | Tùy chọn: VPC peering + rule TCP 4000, do [`data-platform-network/`](../data-platform-network/README.md) quản lý |
 | Tự tắt | EventBridge Scheduler (lịch một lần/phiên) → SSM Automation `dremio-lab-stop`: dừng Dremio có timeout, rồi `StopInstances` kể cả khi bước trước lỗi |
 
 Chi phí ước tính (Tokyo): ≈ **$62/tháng** khi chạy 4 giờ × 20 ngày, ≈ **$12.6/tháng** khi stopped. Chi tiết: [docs/cost-estimation.md](docs/cost-estimation.md).
@@ -74,7 +74,7 @@ Mở `terraform/lab.auto.tfvars`, điền `account_id`. Các biến thường d�
 | `instance_type` | `r6i.2xlarge` | ≥ 16 GiB RAM, x86_64 |
 | `data_volume_gb` | `100` | Ổ `/dremio-data` |
 | `session_duration_minutes` | `240` | Thời lượng phiên trước khi tự tắt |
-| `existing_subnet_id`, `tidb_security_group_id` | `null` | Kết nối TiDB lab (xem bên dưới) |
+| `existing_subnet_id`, `tidb_security_group_id` | `null` | Chỉ cho mô hình cũ chung VPC với TiDB (xem bên dưới) |
 | `s3_read_bucket_names` | `[]` | Bucket có sẵn cho Dremio đọc |
 | `dremio_image` | 26.0.5 ghim digest | Đổi khi nâng cấp ([docs/troubleshooting.md](docs/troubleshooting.md#nâng-cấp-dremio)) |
 
@@ -200,27 +200,17 @@ Bucket chỉ đọc mặc định (như PoC). Bucket có sẵn khác: thêm tên
 
 ## Kết nối TiDB lab
 
-Điều kiện: TiDB lab (`tidb/`) đã apply ở **cùng region**. Dremio được đặt vào subnet của TiDB lab; stack Dremio thêm một rule TCP 4000 vào SG TiDB lab. Không sửa code hay state của TiDB.
+Điều kiện: TiDB lab (`tidb/`) và Dremio đã apply ở **cùng region**, mỗi stack trong VPC riêng.
 
-1. Lấy ID từ stack TiDB:
+1. Khai báo `tidb` và `dremio` trong stack [`data-platform-network/`](../data-platform-network/README.md) rồi apply. Stack đó tạo peering, route và rule TCP 4000 trên SG TiDB.
 
-   ```bash
-   terraform -chdir=../tidb/terraform output -raw subnet_id
-   ```
+2. Kiểm tra link `dremio-tidb` đã có:
 
    ```bash
-   terraform -chdir=../tidb/terraform output -raw security_group_id
+   terraform -chdir=../data-platform-network/terraform output links
    ```
 
-2. Điền vào `terraform/lab.auto.tfvars` (xem `terraform/examples/with-tidb-lab.tfvars.example`). Ví dụ dưới dùng Sydney để trùng TiDB lab, ghi đè mặc định Tokyo của Dremio:
-
-   ```hcl
-   region                 = "ap-southeast-2"
-   existing_subnet_id     = "subnet-..."
-   tidb_security_group_id = "sg-..."
-   ```
-
-   rồi `terraform -chdir=terraform plan -out=lab.tfplan` và `terraform -chdir=terraform apply lab.tfplan`. Nếu stack Dremio đã tạo với VPC riêng, đổi sang subnet TiDB sẽ **thay instance và ổ dữ liệu** (mất metadata) — snapshot trước.
+   Tùy chọn cũ, chung VPC với TiDB: `terraform/examples/with-tidb-lab.tfvars.example` (user TiDB khi đó dùng `10.42.%`). Đổi subnet của một stack Dremio đã tạo sẽ thay instance, và thay cả ổ dữ liệu nếu AZ đổi; snapshot trước.
 
 3. Bật TiDB lab và lấy IP của `tidb-1`:
 
@@ -235,8 +225,8 @@ Bucket chỉ đọc mặc định (như PoC). Bucket có sẵn khác: thêm tên
 4. Tạo user chỉ đọc cho Dremio trên TiDB (qua tunnel SQL của TiDB lab, xem `tidb/README.md`). Tự chọn mật khẩu, không ghi vào repository:
 
    ```sql
-   CREATE USER 'dremio'@'10.42.%' IDENTIFIED BY '<mat-khau-ban-chon>';
-   GRANT SELECT ON <database>.* TO 'dremio'@'10.42.%';
+   CREATE USER 'dremio'@'10.43.%' IDENTIFIED BY '<mat-khau-ban-chon>';
+   GRANT SELECT ON <database>.* TO 'dremio'@'10.43.%';
    ```
 
 5. Trong Dremio: **Add Source → MySQL**, tên `tidb_lab`, Host = private IP `tidb-1`, Port `4000`, Authentication Master Credentials (user `dremio`). Thử:
@@ -245,7 +235,7 @@ Bucket chỉ đọc mặc định (như PoC). Bucket có sẵn khác: thêm tên
    SELECT * FROM tidb_lab.<database>.<table> LIMIT 10
    ```
 
-TiDB không nằm trong danh sách hỗ trợ chính thức của connector MySQL của Dremio (MySQL ≥ 5.5.3); PoC đã truy vấn được bảng TiDB. Kiểm tra kỹ SQL mục tiêu (hàm, kiểu dữ liệu, pushdown). TiDB thật của hệ thống (tài khoản Data Lake, NLB 4000) cần VPC peering cross-account — chưa hỗ trợ ([docs/architecture.md §8](docs/architecture.md#8-tích-hợp-tidb)).
+TiDB không nằm trong danh sách hỗ trợ chính thức của connector MySQL của Dremio (MySQL ≥ 5.5.3); PoC đã truy vấn được bảng TiDB. Kiểm tra kỹ SQL mục tiêu (hàm, kiểu dữ liệu, pushdown). TiDB thật của hệ thống (tài khoản Data Lake, NLB 4000) cần peering cross-account; stack network hỗ trợ khác account nhưng chưa kiểm chứng với hệ thống thật ([docs/architecture.md §8](docs/architecture.md#8-tích-hợp-tidb)).
 
 ## Kiểm tra tự tắt bằng phiên rút ngắn
 
@@ -283,7 +273,7 @@ Khi stopped vẫn trả tiền cho: EBS root + data (~$12.5/tháng với 130 GB 
 
 ## Terraform destroy
 
-Nếu Dremio nằm trong subnet TiDB lab, destroy Dremio **trước** TiDB.
+Destroy `data-platform-network/` trước. Nếu Dremio nằm trong subnet TiDB lab, destroy Dremio **trước** TiDB.
 
 ```bash
 python3 scripts/lab.py stop

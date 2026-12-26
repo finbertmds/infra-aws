@@ -14,7 +14,7 @@ flowchart TB
         S3DAG["S3 dags (versioning)"]
         S3LOG["S3 logs (90d Glacier · 365d)"]
 
-        subgraph VPC["VPC riêng 10.45.0.0/16 — hoặc subnet chung TiDB lab 10.42.1.0/24"]
+        subgraph VPC["VPC riêng 10.45.0.0/16"]
             subgraph NODE["EC2 airflow-1 · m6i.large · AL2023 · SG không ingress"]
                 UNIT["systemd airflow-lab.service · airflow-lab-dag-sync.timer"]
                 COMPOSE["Docker Compose<br/>api-server 127.0.0.1:8080 · scheduler · dag-processor<br/>triggerer · Celery worker · Redis · Postgres 16"]

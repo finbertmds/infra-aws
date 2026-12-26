@@ -12,46 +12,70 @@
 | Airbyte lab (VPC riêng, mặc định) | 10.44.0.0/16 | `airbyte/` |
 | Airflow lab (VPC riêng, mặc định) | 10.45.0.0/16 | `airflow/` |
 
-Không có chồng lấn, nên vẫn có thể peering các VPC lab với nhau hoặc với VPC hệ thống sau này.
+Không có chồng lấn. Đây là điều kiện bắt buộc của peering: VPC mới phải chọn CIDR ngoài các dải trên.
 
 ## 2. Phương án kết nối
 
+Yêu cầu (2026-12-26): mỗi hệ thống một VPC, sau này có thể khác account, vẫn gọi nhau được.
+
 | # | Phương án | Ưu | Nhược | Kết luận |
 |---|---|---|---|---|
-| 1 | Dùng chung VPC/subnet của TiDB lab | Private IP trực tiếp, SG tham chiếu SG, không peering, không tạo route/NAT; chỉ cần ID làm biến | Phụ thuộc vòng đời VPC TiDB (destroy các stack khác trước); một AZ | **Chọn cho chế độ tích hợp** |
-| 2 | Shared VPC có sẵn độc lập | Tách vòng đời | Không có VPC như vậy trong repo; phải tạo thêm stack | Không cần |
-| 3 | Mỗi stack VPC riêng + VPC peering | Tách vòng đời | Route vào route table của stack khác (sửa tài nguyên TiDB), SG theo CIDR, 4 peering | Không chọn |
-| 4 | Stack network dùng chung mới | Sạch nhất về ownership | Thêm một stack, phải thay đổi TiDB lab (đang tự tạo VPC) | Không cần cho lab |
+| 1 | VPC riêng + **VPC peering**, sở hữu bởi stack `data-platform-network/` | Tách vòng đời; dùng được khác account; SG vẫn tham chiếu SG (cùng region); không phí theo giờ | Mỗi cặp một peering (5 cặp), không bắc cầu, CIDR không được trùng | **Chọn** |
+| 2 | VPC riêng + Transit Gateway | Một hub, dễ thêm nhiều VPC/account, nối on-premises | Phí theo giờ cho mỗi VPC, kể cả khi lab tắt | Khi số VPC tăng nhiều |
+| 3 | VPC riêng + PrivateLink | Chỉ lộ từng service, chịu được CIDR trùng | Mỗi service cần NLB và endpoint, phí theo giờ | Khi bên kia là tổ chức khác hoặc CIDR trùng |
+| 4 | Dùng chung VPC/subnet của TiDB | Đơn giản nhất | Buộc vòng đời vào TiDB, không tách account được | Tùy chọn cũ, vẫn chạy (`existing_subnet_id`) |
 
-Mặc định mỗi stack vẫn tạo VPC riêng (dùng độc lập được); chế độ tích hợp bật bằng `existing_subnet_id`.
+```mermaid
+flowchart LR
+  AF["Airflow 10.45.0.0/16"] -->|8000| AB["Airbyte 10.44.0.0/16"]
+  AF -->|4000| TI["TiDB 10.42.0.0/16"]
+  AF -->|9047, 32010| DR["Dremio 10.43.0.0/16"]
+  AB -->|4000| TI
+  DR -->|4000| TI
+  AB & AF & DR -.->|IAM, HTTPS| S3[("S3 / SSM")]
+```
+
+Đổi sang Transit Gateway sau này chỉ thay stack network; bốn stack ứng dụng giữ nguyên.
 
 ## 3. Kiểm tra theo yêu cầu
 
 | Mục | Kết quả |
 |---|---|
 | CIDR overlap | Không (bảng trên) |
-| Private IP connectivity | Cùng subnet 10.42.1.0/24 → local route; SG quyết định |
-| DNS | VPC TiDB lab bật `enable_dns_support`/`enable_dns_hostnames`; lab dùng private IP từ output (ổn định qua stop/start) |
-| Routing | Một route table của TiDB lab (`0.0.0.0/0 → IGW`); không thêm route |
-| SG references | Rule SG→SG (không CIDR); mỗi rule thuộc stack nguồn (bảng ownership ở MASTER_PLAN §9) |
+| Private IP connectivity | Route qua peering tới CIDR của VPC kia; SG quyết định port nào mở |
+| DNS | Dùng private IP từ output (ổn định qua stop/start), không phụ thuộc DNS giữa các VPC |
+| Routing | Mỗi VPC một route table (`0.0.0.0/0 → IGW`); stack network thêm một route cho mỗi VPC được nối |
+| SG references | Rule SG→SG (không CIDR), thuộc stack network. Khác account: `<account-id>/<sg-id>`. Bắt buộc cùng region |
 | Internet cho package/image | Public IPv4 tự cấp, chỉ egress: Docker Hub, GitHub (abctl, Compose), PyPI, raw.githubusercontent.com (constraints), dnf AL2023, SSM |
 | ECR | Không dùng (image public Docker Hub; có thể chuyển sang ECR pull-through cache nếu bị rate limit) |
 | NAT Gateway | Không dùng (NAT tính phí theo giờ suốt tháng + phí xử lý dữ liệu; giá Sydney chưa tra cứu trong lần này) |
 | Public IPv4 | $0.005/giờ/IP khi instance chạy (đã tính vào chi phí) |
-| VPC Endpoint | Chỉ S3 Gateway (miễn phí) trong VPC riêng; ở chế độ tích hợp, TiDB lab không có endpoint → S3 đi qua IGW (không tính phí data transfer trong cùng region) |
-| Cross-stack dependency | Một chiều qua biến (MASTER_PLAN §7), không remote state, không vòng |
-| Vòng đời | VPC thuộc TiDB: destroy Airflow → Dremio → Airbyte → TiDB |
+| VPC Endpoint | S3 Gateway (miễn phí) trong VPC của Airbyte, Airflow, Dremio. Endpoint không dùng chung được qua peering |
+| Cross-stack dependency | Stack network nhận ID của bốn stack qua biến; không remote state, không vòng |
+| Vòng đời | Mỗi stack sở hữu VPC của mình. Destroy stack network trước, sau đó các stack còn lại độc lập nhau |
 
 ## 4. Security Group và ownership
 
-| SG | Owner | Ingress | Rule do stack khác thêm |
+| SG | Owner | Ingress của stack chủ | Rule do `data-platform-network` thêm |
 |---|---|---|---|
-| `tidb-lab-cluster` | tidb | self (cổng TiDB) | 4000 từ `airbyte-lab-airbyte` (airbyte), từ `dremio-lab-dremio` (dremio), từ `airflow-lab-airflow` (airflow, tùy chọn) |
-| `airbyte-lab-airbyte` | airbyte | không (+`client_ingress_cidrs` tùy chọn, port 8000) | 8000 từ `airflow-lab-airflow` (airflow) |
-| `airflow-lab-airflow` | airflow | không (api-server bind 127.0.0.1) | — |
-| `dremio-lab-dremio` | dremio | không | 9047, 32010 từ `airflow-lab-airflow` (airflow, tùy chọn) |
+| `tidb-lab-cluster` | tidb | self (cổng TiDB) | 4000 từ SG Airbyte, Dremio, Airflow |
+| `airbyte-lab-airbyte` | airbyte | 8000 từ ALB nếu bật HTTPS; `client_ingress_cidrs` tùy chọn | 8000 từ SG Airflow |
+| `dremio-lab-dremio` | dremio | 9047 từ ALB nếu bật HTTPS | 9047, 32010 từ SG Airflow |
+| `airflow-lab-airflow` | airflow | 8080 từ ALB nếu bật HTTPS | — |
 
-Phân tích xung đột: các SG đích đều chỉ dùng resource `aws_vpc_security_group_ingress_rule` riêng lẻ (không có `ingress {}` inline, không `aws_security_group_rule` quản lý toàn bộ) nên Terraform của stack chủ không xóa rule do stack khác thêm. Mỗi rule có source SG khác nhau, nên không trùng `(protocol, port, source)`. Nếu stack chủ thay SG (`create_before_destroy`), rule của stack khác biến mất cùng SG cũ → chạy lại `terraform apply` ở stack tiêu dùng.
+SG và route table của bốn stack chỉ dùng resource rời (không có rule/route inline), nên Terraform của stack chủ không xóa phần do stack network thêm. Khi stack chủ thay SG, subnet hoặc VPC, rule và route cũ mất theo: điền ID mới rồi apply lại stack network.
+
+Chỉ chọn **một** cách cho mỗi cặp: `*_security_group_id` trong stack ứng dụng (chung VPC), hoặc stack network (VPC riêng). Precondition chặn dùng nhầm.
+
+## 4b. Khác account
+
+| Phần | Cách làm |
+|---|---|
+| Mạng | Mỗi hệ thống một provider trong stack network (`profile` hoặc `assume_role_arn`); phía đích tự accept peering |
+| Bucket destination của Airbyte | Bucket policy chỉ đọc cho role được liệt kê (`destination_reader_role_arns`) |
+| Credential API Airbyte | Airflow assume role chỉ đọc client-id/client-secret (`credentials_reader_role_arns`, `airbyte_credentials_role_arn`) |
+
+Tất cả tắt mặc định. Các bước: [vpc-split-migration.md](vpc-split-migration.md).
 
 ## 5. Port forwarding (SSM)
 

@@ -1,0 +1,37 @@
+# cp -n terraform/lab.auto.tfvars.example terraform/lab.auto.tfvars
+# Giá trị lấy từ output của từng stack:
+#   terraform -chdir=../<stack>/terraform output -raw subnet_id
+#   terraform -chdir=../<stack>/terraform output -raw security_group_id
+# Hệ thống chưa deploy: để comment, các link liên quan được bỏ qua.
+
+region = "ap-northeast-1"
+
+airbyte = {
+  account_id        = "123456789012"
+  subnet_id         = "subnet-0aaaaaaaaaaaaaa44"
+  security_group_id = "sg-0aaaaaaaaaaaaaa44"
+}
+
+airflow = {
+  account_id        = "123456789012"
+  subnet_id         = "subnet-0aaaaaaaaaaaaaa45"
+  security_group_id = "sg-0aaaaaaaaaaaaaa45"
+}
+
+# tidb = {
+#   account_id        = "123456789012"
+#   subnet_id         = "subnet-0aaaaaaaaaaaaaa42"
+#   security_group_id = "sg-0aaaaaaaaaaaaaa42"
+# }
+
+# dremio = {
+#   account_id        = "123456789012"
+#   subnet_id         = "subnet-0aaaaaaaaaaaaaa43"
+#   security_group_id = "sg-0aaaaaaaaaaaaaa43"
+# }
+
+# Bỏ link không dùng, ví dụ Airflow không gọi thẳng TiDB/Dremio:
+# links = ["airflow-airbyte", "airbyte-tidb", "dremio-tidb"]
+
+# TiProxy thay cho TiDB:
+# ports = { tidb_sql = 6000 }

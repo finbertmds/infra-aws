@@ -38,7 +38,7 @@ admin_email = "admin@example.com"
 # Tùy chọn: thời lượng phiên (phút) trước khi tự tắt. Mặc định 240.
 # session_duration_minutes = 240
 
-# --- Tích hợp: đặt Airbyte vào subnet TiDB lab (khuyến nghị khi dùng cả 4 hệ thống) ----
+# --- Đặt Airbyte vào subnet TiDB lab (chung VPC, tùy chọn cũ. Mặc định: VPC riêng, nối bằng data-platform-network/) ---
 # terraform -chdir=../tidb/terraform output -raw subnet_id
 # terraform -chdir=../tidb/terraform output -raw security_group_id
 # existing_subnet_id     = "subnet-0123456789abcdef0"

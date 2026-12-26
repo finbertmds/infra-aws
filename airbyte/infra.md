@@ -14,7 +14,7 @@ flowchart TB
         S3SL["S3 state-logs<br/>90d IA · 365d xóa"]
         S3D["S3 destination<br/>30d IA"]
 
-        subgraph VPC["VPC riêng 10.44.0.0/16 — hoặc subnet TiDB lab 10.42.1.0/24"]
+        subgraph VPC["VPC riêng 10.44.0.0/16 "]
             subgraph NODE["EC2 airbyte-1 · m6i.xlarge · AL2023 · SG không ingress"]
                 SYSD["systemd airbyte-lab.service"]
                 KIND["Docker → kind node airbyte-abctl-control-plane<br/>server · worker · workload-launcher · Temporal · Postgres<br/>:8000 (ingress)"]
@@ -48,7 +48,7 @@ flowchart TB
 | Airbyte | chart V2 2.1.1 qua abctl v0.30.4; auth bật; `maxSyncWorkers = 2` |
 | Đĩa | root gp3 30 GiB + data gp3 100 GiB (`aws_ebs_volume`, mã hóa) |
 | S3 | state/logs + destination, SSE-S3, chặn public, TLS-only |
-| Mạng | VPC riêng hoặc subnet TiDB lab; public IPv4 chỉ egress; không NAT |
+| Mạng | VPC riêng, peering qua `data-platform-network/`; public IPv4 chỉ egress; không NAT |
 | Tự tắt | 240 phút; drain sync 120 s; stop kind 180 s; tổng 600 s trước `StopInstances` |
 | Chi phí | ≈ $32.8/tháng (4h × 20 ngày); ≈ $13.0/tháng stopped |
 

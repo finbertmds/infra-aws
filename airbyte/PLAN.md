@@ -82,7 +82,7 @@ Ma trận toàn hệ thống: [MASTER_PLAN §8](../data-platform-docs/MASTER_PLA
 
 ## 11. Network design
 
-VPC riêng 10.44.0.0/16 hoặc subnet TiDB lab; :8000 chỉ mở cho SG Airflow (rule do stack airflow tạo) và CIDR riêng tùy chọn; 4000 tới TiDB qua rule trên SG TiDB. [../data-platform-docs/network-design.md](../data-platform-docs/network-design.md).
+VPC riêng 10.44.0.0/16; :8000 chỉ mở cho SG Airflow và CIDR riêng tùy chọn; 4000 tới TiDB. Peering và rule liên VPC thuộc `data-platform-network/` (chung VPC là tùy chọn cũ). [../data-platform-docs/network-design.md](../data-platform-docs/network-design.md).
 
 ## 12. Security design
 

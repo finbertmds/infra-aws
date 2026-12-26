@@ -1,0 +1,33 @@
+# TiDB ở account riêng (222222222222), ba hệ thống còn lại ở account 111111111111.
+# Mỗi hệ thống chọn một cách đăng nhập: profile (AWS CLI/SSO) hoặc assume_role_arn.
+# CIDR của các VPC không được trùng; tất cả cùng region.
+
+region = "ap-northeast-1"
+
+tidb = {
+  account_id        = "222222222222"
+  subnet_id         = "subnet-0aaaaaaaaaaaaaa42"
+  security_group_id = "sg-0aaaaaaaaaaaaaa42"
+  assume_role_arn   = "arn:aws:iam::222222222222:role/data-platform-network"
+}
+
+airbyte = {
+  account_id        = "111111111111"
+  subnet_id         = "subnet-0aaaaaaaaaaaaaa44"
+  security_group_id = "sg-0aaaaaaaaaaaaaa44"
+  profile           = "data-platform"
+}
+
+airflow = {
+  account_id        = "111111111111"
+  subnet_id         = "subnet-0aaaaaaaaaaaaaa45"
+  security_group_id = "sg-0aaaaaaaaaaaaaa45"
+  profile           = "data-platform"
+}
+
+dremio = {
+  account_id        = "111111111111"
+  subnet_id         = "subnet-0aaaaaaaaaaaaaa43"
+  security_group_id = "sg-0aaaaaaaaaaaaaa43"
+  profile           = "data-platform"
+}

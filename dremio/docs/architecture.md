@@ -31,7 +31,7 @@ HTTPS public tùy chọn: `terraform/https.tf` gọi `modules/public_https`, th�
 | Quản trị | Laptop → node | — | SSM Session Manager / Run Command (HTTPS ra endpoint SSM) |
 | Kéo image | Node → Docker Hub | 443 | Egress qua IGW (public IPv4) |
 | Đọc S3 | Node → S3 | 443 | Gateway endpoint (VPC riêng) hoặc IGW; credential từ IMDSv2 (instance role) |
-| Truy vấn TiDB | Dremio → TiDB | 4000 | Private IP trong cùng VPC; rule trên SG TiDB tham chiếu SG Dremio |
+| Truy vấn TiDB | Dremio → TiDB | 4000 | Private IP qua VPC peering (`data-platform-network/`); rule trên SG TiDB tham chiếu SG Dremio |
 | Nội bộ Dremio | localhost | 45678, 2181 | Fabric và ZooKeeper nhúng; không mở trong SG |
 
 Dremio container dùng `--network host`: lắng nghe trực tiếp trên interface của EC2, mọi kiểm soát truy cập do Security Group đảm nhận. Không có rule nào cho `0.0.0.0/0` hay `::/0`; biến `client_ingress_cidrs` từ chối `/0`.
@@ -135,10 +135,9 @@ Không có secret trong repository, user data, SSM document, output hay log: adm
 
 ### TiDB lab (được hỗ trợ)
 
-1. Lấy ID từ stack TiDB (chỉ đọc output, không đụng state):
-   `terraform -chdir=../tidb/terraform output -raw subnet_id` và `... -raw security_group_id`.
-2. Trong `lab.auto.tfvars`, đặt `existing_subnet_id`, `tidb_security_group_id` và ghi đè mặc định Tokyo bằng `region = "ap-southeast-2"` để trùng TiDB lab ở Sydney (hoặc dùng region thực tế của stack TiDB), rồi chạy `terraform apply`.
-3. Stack Dremio thêm **một** rule vào SG TiDB lab: TCP 4000 từ SG Dremio. Rule này thuộc state Dremio, bị xóa khi destroy Dremio. SG TiDB lab không có rule inline nên không có xung đột drift. Nếu stack TiDB thay SG (`create_before_destroy`), chạy lại `terraform apply` ở Dremio.
+1. TiDB và Dremio nằm ở hai VPC riêng (10.42 và 10.43), cùng region.
+2. Khai báo `tidb` và `dremio` trong stack [`data-platform-network/`](../../data-platform-network/README.md) rồi `terraform apply`. Stack đó tạo peering, route hai chiều và một rule TCP 4000 trên SG TiDB từ SG Dremio.
+3. Khi TiDB hoặc Dremio thay SG/subnet, điền ID mới và apply lại stack network. Tùy chọn cũ, chung VPC (`existing_subnet_id`, `tidb_security_group_id`), vẫn dùng được.
 4. Bật TiDB bằng lifecycle của TiDB (`python3 scripts/lab.py start` trong `tidb/`), lấy IP: `terraform -chdir=../tidb/terraform output nodes` (`tidb-1.private_ip`).
 5. Trong Dremio: Add Source → MySQL, host = private IP `tidb-1`, port 4000, user chỉ có `SELECT`.
 

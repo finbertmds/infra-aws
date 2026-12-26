@@ -71,7 +71,7 @@ resource "aws_vpc_security_group_ingress_rule" "tidb_from_airbyte" {
   lifecycle {
     precondition {
       condition     = data.aws_security_group.tidb[0].vpc_id == local.vpc_id
-      error_message = "tidb_security_group_id must be in the same VPC as Airbyte. Set existing_subnet_id to a subnet of the TiDB VPC."
+      error_message = "tidb_security_group_id must be in the same VPC as Airbyte. Set existing_subnet_id to a subnet of the TiDB VPC. For separate VPCs leave it null and use the data-platform-network stack (VPC peering)."
     }
   }
 }

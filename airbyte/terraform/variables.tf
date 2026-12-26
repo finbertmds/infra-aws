@@ -413,6 +413,32 @@ variable "s3_source_bucket_names" {
   }
 }
 
+# --- Cross-account access (only when Airflow/Dremio live in another account) --------
+
+variable "destination_reader_role_arns" {
+  description = "Node roles in OTHER accounts (Airflow, Dremio) that may read the destination bucket. Empty: no cross-account access. In the same account the reader's own role policy is enough."
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for arn in var.destination_reader_role_arns : can(regex("^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$", arn))])
+    error_message = "destination_reader_role_arns must contain IAM role ARNs such as arn:aws:iam::123456789012:role/airflow-lab-node (no wildcards)."
+  }
+}
+
+variable "credentials_reader_role_arns" {
+  description = "Airflow node roles in OTHER accounts that may read the Airbyte client-id/client-secret. When set, a <name>-credentials-reader role is created; pass output credentials_reader_role_arn to the airflow stack."
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for arn in var.credentials_reader_role_arns : can(regex("^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$", arn))])
+    error_message = "credentials_reader_role_arns must contain IAM role ARNs such as arn:aws:iam::123456789012:role/airflow-lab-node (no wildcards)."
+  }
+}
+
 variable "extra_tags" {
   description = "Additional tags merged into the common tags of every resource."
   type        = map(string)

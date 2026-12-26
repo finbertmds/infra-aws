@@ -61,7 +61,7 @@ Toàn hệ thống: [MASTER_PLAN §8](../data-platform-docs/MASTER_PLAN.md#8-ver
 
 ## 11. Network design
 
-Subnet chung TiDB lab khi tích hợp; rule SG→SG tới Airbyte 8000 (bắt buộc cho DAG mẫu), TiDB 4000 và Dremio 9047/32010 (tùy chọn); precondition cùng VPC. [../data-platform-docs/network-design.md](../data-platform-docs/network-design.md).
+VPC riêng, nối bằng `data-platform-network/` (từ 2026-12-26). Tùy chọn cũ: subnet chung TiDB lab; rule SG→SG tới Airbyte 8000 (bắt buộc cho DAG mẫu), TiDB 4000 và Dremio 9047/32010 (tùy chọn); precondition cùng VPC. [../data-platform-docs/network-design.md](../data-platform-docs/network-design.md).
 
 ## 12. Security design
 

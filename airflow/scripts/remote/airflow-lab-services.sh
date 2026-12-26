@@ -93,6 +93,7 @@ DAGS_BUCKET=""
 BASE_URL=""
 AIRBYTE_API_URL=""
 AIRBYTE_CREDENTIALS_PREFIX=""
+AIRBYTE_CREDENTIALS_ROLE_ARN=""
 STOP_TIMEOUT="60"
 TASK_DRAIN="120"
 if [ -r "$ENV_FILE" ]; then
@@ -109,6 +110,7 @@ if [ -r "$ENV_FILE" ]; then
       AIRFLOW_LAB_BASE_URL) BASE_URL=$value ;;
       AIRFLOW_LAB_AIRBYTE_API_URL) AIRBYTE_API_URL=$value ;;
       AIRFLOW_LAB_AIRBYTE_CREDENTIALS_PREFIX) AIRBYTE_CREDENTIALS_PREFIX=$value ;;
+      AIRFLOW_LAB_AIRBYTE_CREDENTIALS_ROLE_ARN) AIRBYTE_CREDENTIALS_ROLE_ARN=$value ;;
       AIRFLOW_LAB_STOP_TIMEOUT) STOP_TIMEOUT=$value ;;
       AIRFLOW_LAB_TASK_DRAIN) TASK_DRAIN=$value ;;
     esac
@@ -195,6 +197,11 @@ ensure_secrets() {
   done
 }
 
+airbyte_parameter() {
+  "$AWS" ssm get-parameter --region "$REGION" --name "$AIRBYTE_CREDENTIALS_PREFIX/$1" --with-decryption \
+    --query Parameter.Value --output text 2>/dev/null || true
+}
+
 airbyte_connection_json() {
   # Prints the AIRFLOW_CONN_AIRBYTE_DEFAULT value, or nothing when not configured.
   [ -n "$AIRBYTE_API_URL" ] || return 0
@@ -206,11 +213,22 @@ import json, os
 print(json.dumps({"conn_type": "airbyte", "host": os.environ["AB_URL"]}, separators=(",", ":")))'
     return 0
   fi
-  local cid secret
-  cid=$("$AWS" ssm get-parameter --region "$REGION" --name "$AIRBYTE_CREDENTIALS_PREFIX/client-id" --with-decryption \
-    --query Parameter.Value --output text 2>/dev/null || true)
-  secret=$("$AWS" ssm get-parameter --region "$REGION" --name "$AIRBYTE_CREDENTIALS_PREFIX/client-secret" --with-decryption \
-    --query Parameter.Value --output text 2>/dev/null || true)
+  local cid secret session key_id key_secret token
+  if [ -n "$AIRBYTE_CREDENTIALS_ROLE_ARN" ]; then
+    # Airbyte in another account: temporary credentials, exported only inside the subshells.
+    session=$("$AWS" sts assume-role --region "$REGION" --role-arn "$AIRBYTE_CREDENTIALS_ROLE_ARN" \
+      --role-session-name airflow-lab --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text 2>/dev/null || true)
+    read -r key_id key_secret token <<<"$session" || true
+    if [ -z "$token" ]; then
+      echo "WARNING: could not assume $AIRBYTE_CREDENTIALS_ROLE_ARN; airbyte_default not configured" >&2
+      return 0
+    fi
+    cid=$(export AWS_ACCESS_KEY_ID="$key_id" AWS_SECRET_ACCESS_KEY="$key_secret" AWS_SESSION_TOKEN="$token" && airbyte_parameter client-id)
+    secret=$(export AWS_ACCESS_KEY_ID="$key_id" AWS_SECRET_ACCESS_KEY="$key_secret" AWS_SESSION_TOKEN="$token" && airbyte_parameter client-secret)
+  else
+    cid=$(airbyte_parameter client-id)
+    secret=$(airbyte_parameter client-secret)
+  fi
   if [ -z "$cid" ] || [ -z "$secret" ] || [ "$cid" = "None" ] || [ "$secret" = "None" ]; then
     echo "WARNING: Airbyte client credentials not found under $AIRBYTE_CREDENTIALS_PREFIX; airbyte_default not configured (start Airbyte first)" >&2
     return 0

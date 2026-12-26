@@ -38,6 +38,7 @@ Không chạy được cục bộ:
 | R7 | Reboot | `sudo reboot` qua SSM | Unit tự lên lại (Airbyte: kind node được `docker start`) |
 | R8 | Lịch cũ | Stop thủ công, start phiên mới trước deadline cũ | Lịch cũ không tắt phiên mới |
 | R9 | Idempotent | Gọi `start`/`stop` hai lần | Không lỗi, không gia hạn |
+| R11 | VPC peering | Thử từng port theo [vpc-split-migration.md, mục C](vpc-split-migration.md#c-kiểm-tra-kết-nối) | Đúng bảng OPEN/CLOSED |
 | R10 | SG | `Test-NetConnection`/curl từ airflow-1 tới airbyte-1:8000 | Mở; từ Internet đóng |
 
 ## 3. Real application end-to-end (chưa chạy)

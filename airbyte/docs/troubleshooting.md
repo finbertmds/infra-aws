@@ -29,7 +29,7 @@ Trên node: `sudo systemctl status airbyte-lab`, `sudo journalctl -u airbyte-lab
 | Pod lỗi ghi S3 log/state | IMDS không tới được từ pod, IAM | Kiểm tra hop limit 3, role `airbyte-lab-node`; `aws s3 ls s3://<state-logs>` trên node |
 | Destination S3 lỗi credential | Đã nhập access key sai hoặc trống không dùng được | Để trống key (instance profile) |
 | Airflow nhận HTTP 404 khi gọi `http://<ip>:8000/api/public/v1` | Ingress của abctl lọc theo host | Đặt `airbyte_ingress_host` = tên DNS private của node, `apply`, `lab.py configure`; dùng tên đó trong `airbyte_api_url` của Airflow |
-| Không kết nối TiDB | Khác VPC, thiếu rule, TiDB tắt | `existing_subnet_id` = subnet TiDB; output `tidb_ingress_rule_id`; bật TiDB lab |
+| Không kết nối TiDB | Chưa peering, ID cũ, TiDB tắt | `terraform output links` của `data-platform-network/` phải có `airbyte-tidb`; apply lại nếu SG/subnet đã đổi; bật TiDB lab |
 | `ImagePullBackOff` connector | Docker Hub rate limit | Thử lại sau; cân nhắc đăng nhập registry (`abctl --docker-*`) |
 | Đầy đĩa | Image connector, log | `df -h /airbyte-data`; tăng `data_volume_gb` rồi `xfs_growfs /airbyte-data` |
 | Credential không có trong SSM | `credentials-sync` lỗi (IAM/abctl) | `sudo /usr/local/bin/airbyte-lab-services credentials-sync` |

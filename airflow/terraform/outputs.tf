@@ -72,3 +72,8 @@ output "ssm_tunnel_command" {
     "--parameters 'portNumber=[\"8080\"],localPortNumber=[\"8080\"]'",
   ])
 }
+
+output "node_role_arn" {
+  description = "IAM role of the Airflow node. Needed by the airbyte stack only for cross-account access (destination_reader_role_arns, credentials_reader_role_arns)."
+  value       = aws_iam_role.node.arn
+}

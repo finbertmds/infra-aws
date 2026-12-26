@@ -9,10 +9,10 @@ Mở UI: `python3 scripts/lab.py tunnel` → `http://localhost:8000`. Connector 
 | Connector | TiDB (`airbyte/source-tidb`) — hoặc MySQL nếu cần tính năng của connector certified |
 | Host | Private IP `tidb-1`: `terraform -chdir=../tidb/terraform output nodes` |
 | Port | 4000 (TiDB) hoặc 6000 nếu dùng TiProxy |
-| Database / user | DB nguồn; user chỉ `SELECT` do bạn tạo, ví dụ `'airbyte'@'10.42.%'` |
+| Database / user | DB nguồn; user chỉ `SELECT` do bạn tạo, ví dụ `'airbyte'@'10.44.%'` |
 | SSL | Tắt trong lab (TiDB lab không bật TLS); bật khi kết nối TiDB thật |
 
-Mạng: cần `existing_subnet_id` (subnet TiDB lab) và `tidb_security_group_id` — Airbyte thêm rule 4000 từ SG của nó. Pod connector đi ra bằng IP của node.
+Mạng: link `airbyte-tidb` của stack [`data-platform-network/`](../../data-platform-network/README.md) mở port 4000 (chung VPC: `existing_subnet_id` và `tidb_security_group_id`, user `10.42.%`). Pod connector đi ra bằng IP của node.
 
 Tương thích: TiDB nói giao thức MySQL nhưng không phải MySQL; DEV đã chạy được TiDB → S3/MySQL/TiDB (レポート `6.`). **Không mặc định** CDC chạy được: CDC của `source-mysql` cần binlog MySQL, TiDB không có binlog kiểu MySQL (TiDB dùng TiCDC). Dùng Full refresh hoặc Incremental theo cột cursor (ví dụ `updated_at`). Quyền tối thiểu: `SELECT` trên DB nguồn.
 

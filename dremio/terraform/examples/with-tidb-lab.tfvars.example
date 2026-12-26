@@ -1,3 +1,4 @@
+# TÙY CHỌN CŨ (chung VPC với TiDB). Mặc định hiện nay: mỗi stack một VPC, nối bằng data-platform-network/.
 # Dremio đặt trong VPC/subnet của TiDB lab (cùng region ap-southeast-2) và được mở
 # một rule TCP 4000 vào Security Group của TiDB lab. Không sửa code/state TiDB:
 # chỉ copy ID từ output của stack TiDB. Region bên dưới ghi đè mặc định Tokyo

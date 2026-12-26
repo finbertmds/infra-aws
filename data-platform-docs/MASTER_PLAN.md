@@ -2,6 +2,8 @@
 
 Ngày lập: 2026-12-17. Phạm vi: thiết kế, mã nguồn, tài liệu và kiểm tra cục bộ cho hai stack mới `airbyte/` và `airflow/`, tích hợp với `tidb/` và `dremio/` có sẵn. **Chưa deploy lên AWS**; không chạy `terraform plan/apply/destroy` với AWS thật.
 
+**Cập nhật 2026-12-26:** mỗi hệ thống nằm trong VPC riêng, nối bằng VPC peering do stack [`data-platform-network/`](../data-platform-network/README.md) quản lý, sẵn sàng tách account. Cách chuyển từ mô hình chung VPC: [vpc-split-migration.md](vpc-split-migration.md).
+
 Tài liệu chi tiết: [architecture.md](architecture.md) · [requirements-traceability.md](requirements-traceability.md) · [network-design.md](network-design.md) · [integration-guide.md](integration-guide.md) · [deployment-guide.md](deployment-guide.md) · [operation-guide.md](operation-guide.md) · [cost-estimation.md](cost-estimation.md) · [integration-test.md](integration-test.md). Kế hoạch từng stack: [../airbyte/PLAN.md](../airbyte/PLAN.md), [../airflow/PLAN.md](../airflow/PLAN.md), [../dremio/PLAN.md](../dremio/PLAN.md), [../tidb/PLAN.md](../tidb/PLAN.md).
 
 ## 1. Tổng quan bốn hệ thống
@@ -22,15 +24,21 @@ Mỗi stack có Terraform state riêng, start/stop/destroy độc lập, tự t�
 flowchart TB
     OP["Người vận hành<br/>lab.py start/stop/status/tunnel (từng stack)"]
 
-    subgraph AWS["AWS ap-southeast-2"]
+    subgraph AWS["AWS — một region, một hoặc nhiều account"]
         SSM["SSM Session Manager / Port forwarding"]
         SCHED["EventBridge Scheduler + SSM Automation<br/>(một bộ cho mỗi stack)"]
         PS["SSM Parameter Store<br/>session/lock · SecureString credentials"]
 
-        subgraph SHARED["VPC TiDB lab 10.42.0.0/16 — subnet chung 10.42.1.0/24 (một AZ)"]
+        subgraph VAF["VPC Airflow 10.45.0.0/16"]
             AF["airflow-1 · m6i.large<br/>api-server · scheduler · dag-processor<br/>triggerer · Celery worker · Postgres · Redis"]
+        end
+        subgraph VAB["VPC Airbyte 10.44.0.0/16"]
             AB["airbyte-1 · m6i.xlarge<br/>abctl / kind: server, worker,<br/>workload-launcher, Temporal, Postgres"]
+        end
+        subgraph VTI["VPC TiDB 10.42.0.0/16"]
             TIDB["TiDB lab: pd-1 · tikv-1 · tidb-1<br/>SQL :4000"]
+        end
+        subgraph VDR["VPC Dremio 10.43.0.0/16"]
             DR["dremio-1 · r6i.2xlarge<br/>Dremio OSS :9047 / :32010"]
         end
 
@@ -91,11 +99,17 @@ Luồng điều khiển (Airflow → Airbyte API) tách biệt luồng dữ li�
 
 ```mermaid
 flowchart LR
-    subgraph V["VPC 10.42.0.0/16 (TiDB lab) — public subnet, IGW, không NAT"]
-        AFSG["sg airflow-lab-airflow<br/>no ingress"]
-        ABSG["sg airbyte-lab-airbyte<br/>+8000 từ sg airflow (rule của airflow stack)"]
-        TSG["sg tidb-lab-cluster<br/>+4000 từ sg airbyte / dremio / airflow (rule của từng stack)"]
-        DSG["sg dremio-lab-dremio<br/>+9047/32010 từ sg airflow (rule của airflow stack)"]
+    subgraph V1["VPC Airflow 10.45.0.0/16"]
+        AFSG["sg airflow-lab-airflow"]
+    end
+    subgraph V2["VPC Airbyte 10.44.0.0/16"]
+        ABSG["sg airbyte-lab-airbyte"]
+    end
+    subgraph V3["VPC TiDB 10.42.0.0/16"]
+        TSG["sg tidb-lab-cluster"]
+    end
+    subgraph V4["VPC Dremio 10.43.0.0/16"]
+        DSG["sg dremio-lab-dremio"]
     end
     AFSG -->|8000| ABSG
     ABSG -->|4000| TSG
@@ -104,7 +118,7 @@ flowchart LR
     DSG -->|4000| TSG
 ```
 
-Chi tiết lựa chọn, CIDR, DNS, chi phí mạng: [network-design.md](network-design.md).
+Mỗi mũi tên là một VPC peering. Chi tiết lựa chọn, CIDR, DNS, chi phí mạng: [network-design.md](network-design.md).
 
 ## 6. Connectivity matrix
 
@@ -114,11 +128,11 @@ Chi tiết lựa chọn, CIDR, DNS, chi phí mạng: [network-design.md](network
 | Laptop (SSM) | airbyte-1 | 8000 | HTTP qua SSM tunnel | Airbyte UI / API | Có |
 | Laptop (SSM) | dremio-1 | 9047 | HTTP qua SSM tunnel | Dremio UI | Có (Dremio) |
 | Laptop (SSM) | tidb-1 | 4000 | MySQL qua SSM tunnel | SQL kiểm tra | Tùy chọn |
-| airflow-1 | airbyte-1 | 8000 | HTTP (VPC private) | Trigger/monitor sync (public API v1) | Có |
-| airbyte-1 (pods, SNAT node) | tidb-1 | 4000 | MySQL | Source/destination TiDB | Có nếu dùng TiDB |
-| airflow-1 | tidb-1 | 4000 | MySQL | Task SQL (MySqlHook) | Tùy chọn |
-| airflow-1 | dremio-1 | 9047 / 32010 | HTTP REST / Arrow Flight | Truy vấn Dremio từ DAG | Tùy chọn |
-| dremio-1 | tidb-1 | 4000 | MySQL | MySQL source | Có (Dremio) |
+| airflow-1 | airbyte-1 | 8000 | HTTP (VPC peering) | Trigger/monitor sync (public API v1) | Có |
+| airbyte-1 (pods, SNAT node) | tidb-1 | 4000 | MySQL (VPC peering) | Source/destination TiDB | Có nếu dùng TiDB |
+| airflow-1 | tidb-1 | 4000 | MySQL (VPC peering) | Task SQL (MySqlHook) | Tùy chọn |
+| airflow-1 | dremio-1 | 9047 / 32010 | HTTP REST / Arrow Flight (VPC peering) | Truy vấn Dremio từ DAG | Tùy chọn |
+| dremio-1 | tidb-1 | 4000 | MySQL (VPC peering) | MySQL source | Có (Dremio) |
 | airbyte-1 | S3 | 443 | HTTPS (IGW) | State/logs, destination | Có |
 | airflow-1 | S3 | 443 | HTTPS | DAG sync, remote logs, validate | Có |
 | Mọi node | SSM endpoints | 443 | HTTPS | Session Manager, Run Command | Có |
@@ -131,11 +145,12 @@ Chi tiết lựa chọn, CIDR, DNS, chi phí mạng: [network-design.md](network
 | Stack ↓ cần → | TiDB | Airbyte | Airflow | Dremio |
 |---|---|---|---|---|
 | TiDB | — | không | không | không |
-| Airbyte | subnet ID + SG ID (biến, tùy chọn) | — | không | không |
-| Airflow | subnet ID + SG ID (biến, tùy chọn) | SG ID, API URL, SSM prefix (biến, tùy chọn) | — | SG ID (biến, tùy chọn) |
-| Dremio | subnet ID + SG ID (biến, tùy chọn) | không | không | — |
+| Airbyte | không | — | không | không |
+| Airflow | không | API URL, SSM prefix, tên bucket (biến, tùy chọn) | — | không |
+| Dremio | không | tên bucket (biến, tùy chọn) | không | — |
+| data-platform-network | subnet ID + SG ID | subnet ID + SG ID | subnet ID + SG ID | subnet ID + SG ID |
 
-Phụ thuộc một chiều, chỉ qua giá trị đầu vào (không `terraform_remote_state`), nên không có vòng. Thứ tự destroy ngược thứ tự deploy.
+Phụ thuộc một chiều, chỉ qua giá trị đầu vào (không `terraform_remote_state`), nên không có vòng. Stack network bỏ qua hệ thống chưa khai báo. Thứ tự destroy ngược thứ tự deploy.
 
 ## 8. Version compatibility matrix
 
@@ -159,10 +174,11 @@ Phụ thuộc một chiều, chỉ qua giá trị đầu vào (không `terraform
 
 | Tài nguyên | Chủ sở hữu (state) | Stack khác làm gì |
 |---|---|---|
-| VPC/subnet/IGW/route `10.42.0.0/16` | `tidb/` | Chỉ đặt ENI vào subnet (biến `existing_subnet_id`) |
-| SG `tidb-lab-cluster` | `tidb/` | `airbyte`, `airflow`, `dremio` mỗi stack thêm **một rule riêng** (resource `aws_vpc_security_group_ingress_rule`); SG TiDB không có rule inline |
-| SG `airbyte-lab-airbyte` | `airbyte/` | `airflow` thêm rule 8000 |
-| SG `dremio-lab-dremio` | `dremio/` | `airflow` thêm rule 9047, 32010 |
+| VPC/subnet/IGW/route table của mỗi hệ thống | stack của hệ thống đó | `data-platform-network` thêm route tới VPC được nối |
+| VPC peering, route và rule SG liên VPC | `data-platform-network/` | Không đụng tới |
+| SG `tidb-lab-cluster` | `tidb/` | `data-platform-network` thêm rule 4000 từ SG Airbyte, Dremio, Airflow (resource rời; SG không có rule inline) |
+| SG `airbyte-lab-airbyte` | `airbyte/` | `data-platform-network` thêm rule 8000 |
+| SG `dremio-lab-dremio` | `dremio/` | `data-platform-network` thêm rule 9047, 32010 |
 | SSM `/airbyte-lab/<name>/credentials/*` | node Airbyte (không thuộc state nào) | Airflow node chỉ đọc client-id/client-secret |
 | SSM `/airflow-lab/<name>/secrets/*` | node Airflow | — |
 | Bucket | stack tạo ra bucket | Airflow đọc bucket destination của Airbyte (biến `validation_s3_bucket_names`) |
@@ -171,7 +187,7 @@ Không có tài nguyên nào do hai stack cùng quản lý.
 
 ## 10. Deployment order
 
-1. `tidb/` (VPC + cụm) → 2. `airbyte/` (subnet TiDB) → 3. `dremio/` (subnet TiDB) → 4. `airflow/` (subnet TiDB + ID của Airbyte/Dremio). Lệnh: [deployment-guide.md](deployment-guide.md). Destroy theo thứ tự ngược: Airflow → Dremio → Airbyte → TiDB.
+1. `tidb/` → 2. `airbyte/` → 3. `dremio/` → 4. `airflow/` (API URL của Airbyte) → 5. `data-platform-network/` (ID của các stack trên; chạy lại khi thêm hệ thống). Lệnh: [deployment-guide.md](deployment-guide.md). Destroy theo thứ tự ngược: network → Airflow → Dremio → Airbyte → TiDB.
 
 ## 11. Start/Stop order
 
@@ -182,7 +198,7 @@ Không có tài nguyên nào do hai stack cùng quản lý.
 | 3 | Dremio (tùy nhu cầu truy vấn) | Dremio |
 | 4 | Airflow (sau cùng, để DAG không gọi Airbyte chưa lên) | TiDB |
 
-Mỗi stack có lịch tự tắt riêng, tính từ lúc start stack đó. Rủi ro và cách giảm: [operation-guide.md](operation-guide.md).
+Peering luôn sẵn sàng, không cần start/stop. Mỗi stack có lịch tự tắt riêng, tính từ lúc start stack đó. Rủi ro và cách giảm: [operation-guide.md](operation-guide.md).
 
 ## 12. Integration testing plan
 
@@ -201,8 +217,10 @@ Region ap-southeast-2, USD, on-demand, giá 2026-12-17. Chi tiết, công thức
 | Airflow | $16.3 | $26.3 | $97.6 | $6.1 |
 | TiDB (lab hiện có) | $50.2 | $81.0 | $300.2 | $19.2 |
 | Dremio (lab hiện có) | $61.6 | $110.5 | $457.3 | $12.6 |
-| Shared (VPC, IGW, S3 gateway endpoint) | $0 | $0 | $0 | $0 |
+| Shared (VPC, IGW, S3 gateway endpoint, VPC peering) | $0 | $0 | $0 | $0 |
 | **Total** | **$160.9** | **$270.2** | **$1,047.1** | **$50.8** |
+
+VPC peering không có phí theo giờ; dữ liệu trong cùng AZ không tính phí, khác AZ tính phí truyền liên AZ.
 
 File running cost gốc (24/7, kiến trúc production): Airbyte $598.59 + Airflow $555.42 + TiDB $4,796.24 = **$5,950.25/tháng** (¥946,149 với tỷ giá 159.01).
 
@@ -219,7 +237,7 @@ Chưa kiểm chứng: chạy thật trên AWS, import DAG bằng Airflow thật 
 
 | # | Thiết kế gốc | Lab | Lý do |
 |---|---|---|---|
-| D-1 | 3 tài khoản, 3 VPC (10.10/10.20/10.30) + peering cross-account | 1 tài khoản, 1 VPC chung (TiDB lab) | Chi phí, không cần peering; CIDR lab không trùng nên vẫn peering được sau này |
+| D-1 | 3 tài khoản, 3 VPC (10.10/10.20/10.30) + peering cross-account | 1 tài khoản, 4 VPC (10.42–10.45) + peering; cross-account hỗ trợ sẵn, chưa bật | Khớp nguyên tắc tách của thiết kế gốc; đổi account bằng biến của stack network |
 | D-2 | Multi-AZ, ASG 2-4 node mỗi vai trò, EKS (DEV) | 1 EC2/stack, 1 AZ | PoC/Lab; HA không được yêu cầu cho lab |
 | D-3 | RDS PostgreSQL Multi-AZ (Airflow, Airbyte) | Postgres container trên EBS | RDS ≥ $50/tháng 24/7 mỗi DB; dừng RDS tối đa 7 ngày |
 | D-4 | ALB + CloudFront + WAF + Route 53 + ACM | SSM port forwarding, không public | Ràng buộc bảo mật nhiệm vụ; tiết kiệm ~$28/tháng/stack |

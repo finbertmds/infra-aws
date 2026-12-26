@@ -18,7 +18,7 @@ output "availability_zone" {
 }
 
 output "security_group_id" {
-  description = "Security group of the Airbyte node. Pass it to the airflow stack as airbyte_security_group_id."
+  description = "Security group of the Airbyte node. Used by the data-platform-network stack (separate VPCs), or by the airflow stack as airbyte_security_group_id (shared VPC)."
   value       = aws_security_group.airbyte.id
 }
 
@@ -40,6 +40,16 @@ output "airbyte_api_url" {
 output "credentials_parameter_prefix" {
   description = "SSM Parameter Store path of the Airbyte credentials (email, password, client-id, client-secret; SecureString). Pass it to the airflow stack as airbyte_credentials_parameter_prefix."
   value       = local.credentials_parameter_prefix
+}
+
+output "credentials_reader_role_arn" {
+  description = "Role assumed by Airflow in another account to read the API credentials (null when off). Pass it to the airflow stack as airbyte_credentials_role_arn."
+  value       = one(aws_iam_role.credentials_reader[*].arn)
+}
+
+output "node_role_arn" {
+  description = "IAM role of the Airbyte node."
+  value       = aws_iam_role.node.arn
 }
 
 output "data_volume_id" {

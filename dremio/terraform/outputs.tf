@@ -61,3 +61,8 @@ output "ssm_tunnel_command" {
     "--parameters 'portNumber=[\"9047\"],localPortNumber=[\"9047\"]'",
   ])
 }
+
+output "node_role_arn" {
+  description = "IAM role of the Dremio node. Needed by the airbyte stack only for cross-account access (destination_reader_role_arns)."
+  value       = aws_iam_role.node.arn
+}

@@ -14,6 +14,7 @@ This repository groups AWS configuration and local infrastructure by purpose. Ea
 | [`airbyte/`](airbyte/README.md) | Airbyte Community lab on EC2 with an S3 destination |
 | [`airflow/`](airflow/README.md) | Apache Airflow lab on EC2 with CeleryExecutor and DAGs stored in S3 |
 | [`data-platform-docs/`](data-platform-docs/MASTER_PLAN.md) | Architecture, deployment, and integration guides for TiDB, Airbyte, Airflow, and Dremio |
+| [`data-platform-network/`](data-platform-network/README.md) | VPC peering, routes, and security group rules between the TiDB, Airbyte, Airflow, and Dremio VPCs (same or different accounts) |
 | [`dremio/`](dremio/README.md) | Dremio OSS lab on EC2 for SQL queries against TiDB and S3 |
 | [`glue/`](glue/README.md) | AWS Glue pipeline that validates and transforms S3 files before loading them into TiDB |
 | [`metabase/`](metabase/README.md) | Metabase OSS on ECS Fargate + RDS PostgreSQL in Tokyo, separate dev and prod Terraform roots with production guardrails and GitHub Actions OIDC deploys |

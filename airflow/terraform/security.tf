@@ -75,7 +75,7 @@ resource "aws_vpc_security_group_ingress_rule" "integration" {
   lifecycle {
     precondition {
       condition     = data.aws_security_group.integration[each.value.sg].vpc_id == local.vpc_id
-      error_message = "The ${each.value.what} security group must be in the same VPC as Airflow. Set existing_subnet_id to the shared subnet."
+      error_message = "The ${each.value.what} security group must be in the same VPC as Airflow. Set existing_subnet_id to the shared subnet. For separate VPCs leave it null and use the data-platform-network stack (VPC peering)."
     }
   }
 }

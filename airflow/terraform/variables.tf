@@ -386,6 +386,22 @@ variable "airbyte_credentials_parameter_prefix" {
   }
 }
 
+variable "airbyte_credentials_role_arn" {
+  description = "Only when Airbyte lives in ANOTHER account: role the node assumes to read client-id/client-secret there (airbyte output credentials_reader_role_arn). Null: read them with the node role from this account."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.airbyte_credentials_role_arn == null || can(regex("^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$", var.airbyte_credentials_role_arn))
+    error_message = "airbyte_credentials_role_arn must be an IAM role ARN, or null."
+  }
+
+  validation {
+    condition     = var.airbyte_credentials_role_arn == null || var.airbyte_credentials_parameter_prefix != null
+    error_message = "airbyte_credentials_role_arn also needs airbyte_credentials_parameter_prefix."
+  }
+}
+
 variable "airbyte_security_group_id" {
   description = "Security group of the Airbyte node (airbyte output security_group_id), same VPC. When set, this stack adds ONE rule to it: TCP airbyte_port from the Airflow security group. Airbyte code and state are untouched."
   type        = string

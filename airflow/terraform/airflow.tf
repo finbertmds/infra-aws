@@ -38,6 +38,7 @@ locals {
     "AIRFLOW_LAB_FORWARDED_ALLOW_IPS=${var.enable_public_https ? "*" : "127.0.0.1"}",
     "AIRFLOW_LAB_BASE_URL=${var.enable_public_https ? "https://${var.https_domain_name}" : ""}",
     "AIRFLOW_LAB_AIRBYTE_API_URL=${var.airbyte_api_url == null ? "" : var.airbyte_api_url}",
+    "AIRFLOW_LAB_AIRBYTE_CREDENTIALS_ROLE_ARN=${var.airbyte_credentials_role_arn == null ? "" : var.airbyte_credentials_role_arn}",
     "AIRFLOW_LAB_AIRBYTE_CREDENTIALS_PREFIX=${var.airbyte_credentials_parameter_prefix == null ? "" : var.airbyte_credentials_parameter_prefix}",
   ])
 

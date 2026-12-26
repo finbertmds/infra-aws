@@ -9,6 +9,10 @@
 locals {
   bucket_suffix = "${var.account_id}-${var.region}"
 
+  # Account root + aws:PrincipalArn condition: only the listed roles match, and the
+  # policy stays valid even if a role does not exist yet.
+  destination_reader_accounts = distinct([for arn in var.destination_reader_role_arns : "arn:aws:iam::${split(":", arn)[4]}:root"])
+
   buckets = {
     state_logs = {
       name = "${local.name}-state-logs-${local.bucket_suffix}"
@@ -117,14 +121,35 @@ resource "aws_s3_bucket_policy" "lab" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Sid       = "DenyInsecureTransport"
-      Effect    = "Deny"
-      Principal = "*"
-      Action    = "s3:*"
-      Resource  = [aws_s3_bucket.lab[each.key].arn, "${aws_s3_bucket.lab[each.key].arn}/*"]
-      Condition = { Bool = { "aws:SecureTransport" = "false" } }
-    }]
+    Statement = concat(
+      [{
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource  = [aws_s3_bucket.lab[each.key].arn, "${aws_s3_bucket.lab[each.key].arn}/*"]
+        Condition = { Bool = { "aws:SecureTransport" = "false" } }
+      }],
+      # Cross-account readers (Airflow validation, Dremio): destination bucket only.
+      [for st in [
+        {
+          Sid       = "CrossAccountList"
+          Effect    = "Allow"
+          Principal = { AWS = local.destination_reader_accounts }
+          Action    = ["s3:ListBucket", "s3:GetBucketLocation"]
+          Resource  = [aws_s3_bucket.lab[each.key].arn]
+          Condition = { ArnEquals = { "aws:PrincipalArn" = var.destination_reader_role_arns } }
+        },
+        {
+          Sid       = "CrossAccountRead"
+          Effect    = "Allow"
+          Principal = { AWS = local.destination_reader_accounts }
+          Action    = ["s3:GetObject"]
+          Resource  = ["${aws_s3_bucket.lab[each.key].arn}/*"]
+          Condition = { ArnEquals = { "aws:PrincipalArn" = var.destination_reader_role_arns } }
+        },
+      ] : st if each.key == "destination" && length(var.destination_reader_role_arns) > 0],
+    )
   })
 
   depends_on = [aws_s3_bucket_public_access_block.lab]

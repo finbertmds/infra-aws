@@ -10,9 +10,11 @@ Mở tunnel SQL của TiDB lab (cửa sổ riêng) theo `tidb/README.md`, rồi 
 CREATE DATABASE IF NOT EXISTS lab;
 CREATE TABLE IF NOT EXISTS lab.orders (id BIGINT PRIMARY KEY, item VARCHAR(32), qty INT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
 INSERT INTO lab.orders (id, item, qty) VALUES (1, 'A', 10), (2, 'B', 20);
-CREATE USER IF NOT EXISTS 'airbyte'@'10.42.%' IDENTIFIED BY '<mat-khau-ban-chon>';
-GRANT SELECT ON lab.* TO 'airbyte'@'10.42.%';
+CREATE USER IF NOT EXISTS 'airbyte'@'10.44.%' IDENTIFIED BY '<mat-khau-ban-chon>';
+GRANT SELECT ON lab.* TO 'airbyte'@'10.44.%';
 ```
+
+TiDB thấy địa chỉ nguồn là private IP của node gọi (peering không NAT), nên host của user theo VPC bên gọi: Airbyte `10.44.%`, Dremio `10.43.%`, Airflow `10.45.%`.
 
 ## 2. Airbyte: source, destination, connection
 
@@ -23,7 +25,7 @@ GRANT SELECT ON lab.* TO 'airbyte'@'10.42.%';
 Đăng nhập `http://localhost:8000` (mật khẩu: [operation-guide.md](operation-guide.md#credential)). Chi tiết từng màn hình: [../airbyte/docs/connectors.md](../airbyte/docs/connectors.md).
 
 1. Source **TiDB** (hoặc MySQL): host = private IP `tidb-1` (`terraform -chdir=tidb/terraform output nodes`), port 4000, database `lab`, user `airbyte`.
-2. Destination **S3**: bucket = output `destination_bucket_name`, path `tidb/`, region ap-southeast-2, format CSV, **để trống access key** (dùng instance profile).
+2. Destination **S3**: bucket = output `destination_bucket_name`, path `tidb/`, region `ap-northeast-1`, format CSV, **để trống access key** (dùng instance profile).
 3. Connection: stream `orders`, sync mode Full refresh | Overwrite, schedule **Manual** (Airflow lập lịch).
 4. Lấy Connection ID từ URL `.../connections/<connection-id>/...`.
 

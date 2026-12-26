@@ -129,13 +129,11 @@ Chỉ làm khi hai lab trên và sync Airbyte thủ công đã thành công. Kh�
 
 ### Bước 1 — Cho hai node kết nối được với nhau
 
-Hai stack mặc định tạo VPC riêng. Tunnel `localhost` chỉ phục vụ máy bạn; Airflow trên EC2 phải dùng **private IP** của Airbyte trong mạng có route tới nhau. Cách đơn giản cho lab mới là đặt Airflow trong subnet Airbyte ngay **trước lần apply Airflow đầu tiên**.
+Hai stack mặc định tạo VPC riêng. Tunnel `localhost` chỉ phục vụ máy bạn; Airflow trên EC2 phải dùng **private IP** của Airbyte trong mạng có route tới nhau. Giữ hai VPC riêng và nối chúng bằng stack [`data-platform-network/`](../../data-platform-network/README.md).
 
 Từ `airflow/`, lấy các giá trị:
 
 ```bash
-terraform -chdir=../airbyte/terraform output -raw subnet_id
-terraform -chdir=../airbyte/terraform output -raw security_group_id
 terraform -chdir=../airbyte/terraform output -raw airbyte_api_url
 terraform -chdir=../airbyte/terraform output -raw credentials_parameter_prefix
 terraform -chdir=../airbyte/terraform output -raw destination_bucket_name
@@ -144,28 +142,25 @@ terraform -chdir=../airbyte/terraform output -raw destination_bucket_name
 Điền output tương ứng vào `airflow/terraform/lab.auto.tfvars` (cùng account/region với Airbyte):
 
 ```hcl
-existing_subnet_id                   = "<Airbyte subnet_id>"
-airbyte_security_group_id            = "<Airbyte security_group_id>"
 airbyte_api_url                      = "<Airbyte airbyte_api_url>"
 airbyte_credentials_parameter_prefix = "<Airbyte credentials_parameter_prefix>"
 validation_s3_bucket_names           = ["<Airbyte destination_bucket_name>"]
 ```
 
-Nếu Airflow bật `enable_public_https`, thêm một dải trống **trong VPC Airbyte** cho subnet ALB thứ hai. Mặc định `10.45.2.0/24` thuộc VPC riêng của Airflow nên apply sẽ báo `alb_subnet_cidr must be inside the existing lab VPC`. Với VPC Airbyte mặc định, `10.44.1.0/24` là subnet node và `10.44.2.0/24` là ALB của Airbyte:
-
-```hcl
-https_alb_subnet_cidr = "10.44.3.0/24"
-```
-
 Nếu Airbyte đặt `auth_enabled = false`, **bỏ dòng** `airbyte_credentials_parameter_prefix`: Airbyte khi đó không có endpoint cấp token và `trigger_sync` sẽ lỗi `404 from token endpoint`. Bật lại auth thì thêm lại dòng này.
 
-Không chép dấu `<...>` nguyên vào cấu hình. Các biến này cho phép Terraform tạo rule SG, cấp quyền đọc credential SSM và đọc S3. Không cần mở ingress ra Internet.
+Không chép dấu `<...>` nguyên vào cấu hình. Các biến này cấp quyền đọc credential SSM và đọc S3; stack network tạo peering và rule SG. Không cần mở ingress ra Internet.
 
-Nếu Airflow đã triển khai để làm Lab 1, xem kỹ plan: chuyển subnet/VPC có thể thay EC2 và tài nguyên mạng. Sao lưu dữ liệu cần giữ theo README trước khi áp dụng; nếu hai stack đã dùng chung subnet thì giữ cấu hình mạng hiện có. Có thể dùng subnet TiDB chung theo [hướng dẫn triển khai nền tảng](../../data-platform-docs/deployment-guide.md).
+Nếu Airflow đang nằm trong VPC của Airbyte, làm theo [hướng dẫn chuyển đổi](../../data-platform-docs/vpc-split-migration.md) để giữ ổ data.
 
 ```bash
 terraform -chdir=terraform plan -out=lab.tfplan
 terraform -chdir=terraform apply lab.tfplan
+```
+
+Nối hai VPC: khai báo `airbyte` và `airflow` theo [README của stack network](../../data-platform-network/README.md#dùng) rồi apply. Sau đó:
+
+```bash
 python3 scripts/lab.py start
 python3 scripts/lab.py configure
 python3 scripts/lab.py health

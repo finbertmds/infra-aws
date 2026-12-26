@@ -5,7 +5,8 @@
 # - Logs bucket: read/write (remote logging).
 # - Validation buckets: read-only (sample DAG checks the Airbyte destination).
 # - Own secrets path in SSM: read/write (generated Fernet key, passwords).
-# - Airbyte credentials path: read-only, to build the airbyte_default connection.
+# - Airbyte credentials path: read-only, to build the airbyte_default connection
+#   (through an assumed role when Airbyte lives in another account).
 
 locals {
   dags_bucket_arn   = aws_s3_bucket.lab["dags"].arn
@@ -13,7 +14,7 @@ locals {
   validation_arns   = [for b in var.validation_s3_bucket_names : "arn:aws:s3:::${b}"]
   ssm_parameter_arn = "arn:aws:ssm:${var.region}:${var.account_id}:parameter"
   secrets_arn       = "${local.ssm_parameter_arn}${local.secrets_parameter_prefix}/*"
-  airbyte_credentials_arns = var.airbyte_credentials_parameter_prefix == null ? [] : [
+  airbyte_credentials_arns = var.airbyte_credentials_parameter_prefix == null || var.airbyte_credentials_role_arn != null ? [] : [
     "${local.ssm_parameter_arn}${var.airbyte_credentials_parameter_prefix}/client-id",
     "${local.ssm_parameter_arn}${var.airbyte_credentials_parameter_prefix}/client-secret",
   ]
@@ -67,6 +68,14 @@ locals {
         Resource = local.airbyte_credentials_arns
       },
     ] : st if length(local.airbyte_credentials_arns) > 0],
+    [for st in [
+      {
+        Sid      = "AssumeAirbyteCredentialsReader"
+        Effect   = "Allow"
+        Action   = ["sts:AssumeRole"]
+        Resource = [var.airbyte_credentials_role_arn]
+      },
+    ] : st if var.airbyte_credentials_role_arn != null],
   )
 }
 

@@ -81,13 +81,14 @@ FAKES = {
         args="$*"
         name=""; value=""; op="$1 $2"
         while [ $# -gt 0 ]; do
-          case "$1" in --name) name=$2; shift ;; --value) value=$2; shift ;; esac
+          case "$1" in --name | --role-arn) name=$2; shift ;; --value) value=$2; shift ;; esac
           shift
         done
         echo "aws $op $name" >> "$FAKE_LOG"
         key=$(echo "$name" | tr '/' '_')
         case "$op" in
-          "ssm get-parameter") [ -f "$FAKE_DIR/ssm$key" ] && cat "$FAKE_DIR/ssm$key" || exit 254 ;;
+          "sts assume-role") [ -f "$FAKE_DIR/assume_fails" ] && exit 254; printf 'AKID\\tsecret-key\\tsession-token\\n' ;;
+          "ssm get-parameter") case "$name" in /other-account/*) [ "$AWS_SESSION_TOKEN" = session-token ] || exit 254 ;; esac; [ -f "$FAKE_DIR/ssm$key" ] && cat "$FAKE_DIR/ssm$key" || exit 254 ;;
           "ssm put-parameter") cp "${value#file://}" "$FAKE_DIR/ssm$key" ;;
           "s3 sync") [ -f "$FAKE_DIR/sync_fails" ] && exit 1; echo "$args" >> "$FAKE_DIR/s3sync" ;;
         esac
@@ -267,6 +268,37 @@ class UpTests(ServicesTestCase):
             "schema": "/api/public/v1/applications/token",
         })
         self.assertNotIn("airbyte-client-secret", proc.stdout + proc.stderr)
+
+    def cross_account_env(self):
+        self.flag("mounted")
+        self.set_health(HEALTHY)
+        self.write_env(
+            AIRFLOW_LAB_AIRBYTE_API_URL="http://10.44.1.20:8000/api/public/v1",
+            AIRFLOW_LAB_AIRBYTE_CREDENTIALS_PREFIX="/other-account/credentials",
+            AIRFLOW_LAB_AIRBYTE_CREDENTIALS_ROLE_ARN="arn:aws:iam::210987654321:role/airbyte-lab-credentials-reader",
+        )
+        self.put_ssm("/other-account/credentials/client-id", "cid-123")
+        self.put_ssm("/other-account/credentials/client-secret", "airbyte-client-secret")
+
+    def test_airbyte_connection_through_assumed_role(self):
+        self.cross_account_env()
+        proc = self.run_script("up")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        env = (self.data / "secrets" / "airflow.env").read_text()
+        line = next(l for l in env.splitlines() if l.startswith("AIRFLOW_CONN_AIRBYTE_DEFAULT="))
+        conn = json.loads(line.split("=", 1)[1])
+        self.assertEqual((conn["login"], conn["password"]), ("cid-123", "airbyte-client-secret"))
+        self.assertIn("aws sts assume-role arn:aws:iam::210987654321:role/airbyte-lab-credentials-reader", self.calls())
+        for text in (env, proc.stdout, proc.stderr):
+            self.assertNotIn("session-token", text)
+
+    def test_failed_assume_role_only_warns(self):
+        self.cross_account_env()
+        self.flag("assume_fails")
+        proc = self.run_script("up")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("could not assume", proc.stderr)
+        self.assertNotIn("AIRFLOW_CONN_AIRBYTE_DEFAULT", (self.data / "secrets" / "airflow.env").read_text())
 
     def test_airbyte_without_auth_gets_a_connection_without_credentials(self):
         self.flag("mounted")

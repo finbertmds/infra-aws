@@ -1,20 +1,21 @@
-# Airflow trong subnet chung (TiDB lab) cùng Airbyte, TiDB và Dremio.
-# Mọi giá trị lấy từ output của các stack khác (không đọc state của chúng):
-#   terraform -chdir=../tidb/terraform    output -raw subnet_id
-#   terraform -chdir=../tidb/terraform    output -raw security_group_id
-#   terraform -chdir=../airbyte/terraform output -raw security_group_id
+# Airflow trong VPC riêng, gọi Airbyte qua VPC peering.
+# Peering, route và rule SG do stack data-platform-network/ tạo, không khai báo ở đây.
 #   terraform -chdir=../airbyte/terraform output -raw airbyte_api_url
 #   terraform -chdir=../airbyte/terraform output -raw credentials_parameter_prefix
 #   terraform -chdir=../airbyte/terraform output -raw destination_bucket_name
-#   terraform -chdir=../dremio/terraform  output -raw security_group_id
 
 account_id = "123456789012"
 region     = "ap-northeast-1"
 
-existing_subnet_id                   = "subnet-0123456789abcdef0"
-airbyte_security_group_id            = "sg-0aaaaaaaaaaaaaaab"
-airbyte_api_url                      = "http://10.42.1.20:8000/api/public/v1"
+airbyte_api_url                      = "http://10.44.1.20:8000/api/public/v1"
 airbyte_credentials_parameter_prefix = "/airbyte-lab/airbyte-lab/credentials"
-tidb_security_group_id               = "sg-0aaaaaaaaaaaaaaac"
-dremio_security_group_id             = "sg-0aaaaaaaaaaaaaaad"
 validation_s3_bucket_names           = ["airbyte-lab-destination-123456789012-ap-northeast-1"]
+
+# Chỉ khi Airbyte ở account khác (airbyte output credentials_reader_role_arn):
+# airbyte_credentials_role_arn = "arn:aws:iam::210987654321:role/airbyte-lab-credentials-reader"
+
+# TÙY CHỌN CŨ, chung VPC (không dùng cùng data-platform-network):
+# existing_subnet_id        = "subnet-0123456789abcdef0"
+# airbyte_security_group_id = "sg-0aaaaaaaaaaaaaaab"
+# tidb_security_group_id    = "sg-0aaaaaaaaaaaaaaac"
+# dremio_security_group_id  = "sg-0aaaaaaaaaaaaaaad"

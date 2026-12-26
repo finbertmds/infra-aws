@@ -230,3 +230,32 @@ run "image_tag_must_match_version" {
 
   expect_failures = [aws_instance.airflow]
 }
+
+run "airbyte_in_another_account" {
+  command = apply
+
+  variables {
+    airbyte_api_url                      = "http://10.44.1.20:8000/api/public/v1"
+    airbyte_credentials_parameter_prefix = "/airbyte-lab/airbyte-lab/credentials"
+    airbyte_credentials_role_arn         = "arn:aws:iam::210987654321:role/airbyte-lab-credentials-reader"
+  }
+
+  assert {
+    condition = (
+      one([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st.Resource if st.Sid == "AssumeAirbyteCredentialsReader"]) == ["arn:aws:iam::210987654321:role/airbyte-lab-credentials-reader"] &&
+      length([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st if st.Sid == "ReadAirbyteClientCredentials"]) == 0 &&
+      strcontains(local.compose_env, "AIRFLOW_LAB_AIRBYTE_CREDENTIALS_ROLE_ARN=arn:aws:iam::210987654321:role/airbyte-lab-credentials-reader")
+    )
+    error_message = "With a role ARN the node assumes that role instead of reading local parameters."
+  }
+}
+
+run "credentials_role_needs_prefix" {
+  command = plan
+
+  variables {
+    airbyte_credentials_role_arn = "arn:aws:iam::210987654321:role/airbyte-lab-credentials-reader"
+  }
+
+  expect_failures = [var.airbyte_credentials_role_arn]
+}

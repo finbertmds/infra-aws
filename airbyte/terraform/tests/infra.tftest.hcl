@@ -107,8 +107,13 @@ run "default_dedicated_network" {
   }
 
   assert {
-    condition     = alltrue([for p in aws_s3_bucket_policy.lab : strcontains(p.policy, "aws:SecureTransport")])
-    error_message = "Every bucket must deny non-TLS access."
+    condition     = alltrue([for p in aws_s3_bucket_policy.lab : strcontains(p.policy, "aws:SecureTransport") && length(jsondecode(p.policy).Statement) == 1])
+    error_message = "Every bucket must deny non-TLS access and, by default, grant nothing."
+  }
+
+  assert {
+    condition     = length(aws_iam_role.credentials_reader) == 0 && output.credentials_reader_role_arn == null
+    error_message = "Cross-account access must be off by default."
   }
 
   assert {
@@ -292,4 +297,45 @@ run "four_gib_is_refused" {
   }
 
   expect_failures = [aws_instance.airbyte]
+}
+
+run "cross_account_readers" {
+  command = apply
+
+  variables {
+    destination_reader_role_arns = ["arn:aws:iam::210987654321:role/airflow-lab-node", "arn:aws:iam::210987654321:role/dremio-lab-node"]
+    credentials_reader_role_arns = ["arn:aws:iam::210987654321:role/airflow-lab-node"]
+  }
+
+  assert {
+    condition = (
+      length(jsondecode(aws_s3_bucket_policy.lab["state_logs"].policy).Statement) == 1 &&
+      toset(flatten([for st in jsondecode(aws_s3_bucket_policy.lab["destination"].policy).Statement : st.Action if st.Effect == "Allow"])) == toset(["s3:ListBucket", "s3:GetBucketLocation", "s3:GetObject"]) &&
+      alltrue([for st in jsondecode(aws_s3_bucket_policy.lab["destination"].policy).Statement :
+      st.Principal.AWS == ["arn:aws:iam::210987654321:root"] && length(st.Condition.ArnEquals["aws:PrincipalArn"]) == 2 if st.Effect == "Allow"])
+    )
+    error_message = "Listed roles may only read the destination bucket; the state/logs bucket stays closed."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_iam_role.credentials_reader[0].assume_role_policy).Statement[0].Condition.ArnEquals["aws:PrincipalArn"] == ["arn:aws:iam::210987654321:role/airflow-lab-node"] &&
+      jsondecode(aws_iam_role_policy.credentials_reader[0].policy).Statement[0].Resource == [
+        "arn:aws:ssm:ap-northeast-1:123456789012:parameter/airbyte-lab/airbyte-lab/credentials/client-id",
+        "arn:aws:ssm:ap-northeast-1:123456789012:parameter/airbyte-lab/airbyte-lab/credentials/client-secret",
+      ]
+    )
+    error_message = "Only the Airflow role may assume the reader, and only client-id/client-secret are readable."
+  }
+}
+
+run "wildcard_reader_is_refused" {
+  command = plan
+
+  variables {
+    destination_reader_role_arns = ["arn:aws:iam::210987654321:role/*"]
+    credentials_reader_role_arns = ["210987654321"]
+  }
+
+  expect_failures = [var.destination_reader_role_arns, var.credentials_reader_role_arns]
 }
