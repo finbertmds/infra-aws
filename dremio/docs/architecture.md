@@ -20,6 +20,8 @@ Tài liệu tham chiếu cho người vận hành và người sửa code. Tổn
 | S3 lab | Bucket `<name>-src-<account>-<region>`: private, SSE-S3, chỉ TLS | `terraform/s3.tf` |
 | CLI | `python3 scripts/lab.py start|stop|status|configure|health|logs|tunnel` | `scripts/dremiolab/` |
 
+HTTPS public tùy chọn: `terraform/https.tf` gọi `modules/public_https`, thêm ACM, ALB hai AZ, Cloudflare DNS và SG chỉ mở Web UI từ ALB. Mặc định tắt; xem [public-https.md](public-https.md).
+
 ## 2. Luồng mạng
 
 | Luồng | Nguồn → Đích | Port | Cơ chế |

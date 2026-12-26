@@ -10,6 +10,14 @@ account_id = "123456789012"
 # region = "ap-northeast-1"
 # name   = "dremio-lab"
 
+# Tùy chọn: HTTPS public qua ACM + ALB + DNS Cloudflare (mặc định tắt).
+# Xem examples/public-https.tfvars.example và ../docs/public-https.md.
+# Cần CLOUDFLARE_API_TOKEN trong môi trường khi bật; không ghi token vào file này.
+# enable_public_https  = true
+# https_domain_name    = "dremio.finbert.ngo"
+# cloudflare_zone_name = "finbert.ngo"
+# https_alb_subnet_cidr = "10.43.2.0/24"
+
 # Tùy chọn: loại máy. Mặc định r6i.2xlarge (8 vCPU / 64 GiB). Tối thiểu 16 GiB RAM, x86_64.
 # PoC 8 GB đã gặp lỗi với truy vấn nặng; Dremio khuyến nghị executor 64-128 GB.
 # instance_type = "r6i.2xlarge"

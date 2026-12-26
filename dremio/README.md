@@ -4,7 +4,7 @@
 
 Chạy các lệnh trong hướng dẫn này từ thư mục `dremio/` (`cd dremio` từ gốc repository). Trên Windows, dùng `python` thay cho `python3` nếu cần.
 
-Stack Terraform độc lập này dựng môi trường **Dremio OSS (bản miễn phí) chạy bằng Docker trên 1 EC2**, giống mô hình của Dremio PoC, để kiểm tra SQL trên dữ liệu TiDB và file S3. Dremio chỉ chạy theo phiên: một lệnh bật, **tự tắt sau 4 giờ** tính từ lúc bắt đầu phiên, có lệnh tắt thủ công. Web UI không mở ra Internet; truy cập qua **SSM port forwarding**. Thiết kế và lý do: [PLAN.md](PLAN.md), [infra.md](infra.md), [docs/](docs/).
+Stack Terraform độc lập này dựng môi trường **Dremio OSS (bản miễn phí) chạy bằng Docker trên 1 EC2**, giống mô hình của Dremio PoC, để kiểm tra SQL trên dữ liệu TiDB và file S3. Dremio chỉ chạy theo phiên: một lệnh bật, **tự tắt sau 4 giờ** tính từ lúc bắt đầu phiên, có lệnh tắt thủ công. Web UI không mở ra Internet mặc định; truy cập qua **SSM port forwarding**. Có thể bật [HTTPS public với ACM + ALB + Cloudflare](docs/public-https.md) cho `dremio.finbert.ngo`. Thiết kế và lý do: [PLAN.md](PLAN.md), [infra.md](infra.md), [docs/](docs/).
 
 > **Trạng thái kiểm chứng.** Mã đã qua kiểm tra cục bộ: `terraform validate`, `terraform test` với provider giả lập (30 run), 87 unit test Python (AWS CLI giả lập, script bash với binary giả), `bash -n` và ShellCheck trên script và bootstrap đã render. **Chưa chạy `terraform plan`/`apply` trên AWS và chưa có kiểm chứng thực tế.** Làm mục [Kiểm tra tự tắt](#kiểm-tra-tự-tắt-bằng-phiên-rút-ngắn) trước khi tin vào cơ chế tự tắt.
 
@@ -29,6 +29,7 @@ Chi phí ước tính (Tokyo): ≈ **$62/tháng** khi chạy 4 giờ × 20 ngày
 |---|---|
 | `terraform/` | Root module: mạng, SG, IAM, EC2, EBS, S3, bootstrap, tự tắt |
 | `terraform/lab.auto.tfvars.example`, `terraform/examples/` | Mẫu biến: TiDB lab, Tokyo, dev 16 GiB, cấu hình tiết kiệm 32 GiB |
+| `terraform/https.tf`, `terraform/modules/public_https/` | HTTPS public tùy chọn: ACM, ALB, DNS Cloudflare; [hướng dẫn](docs/public-https.md) |
 | `terraform/tests/` | `terraform test` với `mock_provider` |
 | `scripts/lab.py`, `scripts/dremiolab/` | CLI: `start`, `stop`, `status`, `configure`, `health`, `logs`, `tunnel` |
 | `scripts/remote/` | Script trên node: `dremio-lab-run` (ExecStart), `dremio-lab-services` |
@@ -170,6 +171,10 @@ Kiểm tra nhanh trong SQL Runner:
 ```sql
 SELECT * FROM sys.version
 ```
+
+## HTTPS public với domain riêng
+
+Gộp [mẫu public-https](terraform/examples/public-https.tfvars.example) vào `terraform/lab.auto.tfvars`, đặt `CLOUDFLARE_API_TOKEN` rồi chạy cùng lệnh `terraform init/plan/apply` ở trên. Xem [hướng dẫn đầy đủ](docs/public-https.md) cho `dremio.finbert.ngo`, cấu hình token, chi phí ALB khi EC2 dừng và cách kiểm tra HTTPS.
 
 ## Kết nối S3
 
