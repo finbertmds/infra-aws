@@ -1,5 +1,5 @@
 output "links" {
-  description = "Active links: peering ID, client/server VPC and CIDR, opened TCP ports."
+  description = "Active links: peering ID, client/server VPC and CIDR, opened TCP ports, private DNS on/off."
   value = merge(
     { for m in module.airflow_airbyte : "airflow-airbyte" => m.link },
     { for m in module.airflow_tidb : "airflow-tidb" => m.link },

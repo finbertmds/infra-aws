@@ -52,7 +52,7 @@ EC2 của Airflow bị thay mới. Ổ data (metadata DB, secrets, DAG, Docker) 
    terraform -chdir=airflow/terraform apply lab.tfplan
    ```
 
-5. Nối hai VPC. Tạo `data-platform-network/terraform/lab.auto.tfvars` với `airbyte` và `airflow` (output `subnet_id`, `security_group_id` của từng stack), rồi:
+5. Nối hai VPC. Tạo `data-platform-network/terraform/lab.auto.tfvars` với `airbyte` và `airflow` (output `subnet_id`, `security_group_id` của từng stack; thêm `private_dns_zone_id` của Airbyte), rồi:
 
    ```bash
    terraform -chdir=data-platform-network/terraform init
@@ -86,7 +86,39 @@ TiDB và Dremio chưa deploy nên không phải dời: chỉ cần deploy với 
    | Dremio đọc file đích | `destination_reader_role_arns = [..., "<dremio node_role_arn>"]` | `s3_read_bucket_names` như cũ |
 
    Hai dòng đầu chỉ cần khi Airbyte bật auth và DAG có kiểm tra S3. Sau khi đổi, chạy `python3 scripts/lab.py configure` ở Airflow.
-5. Cập nhật private IP mới ở nơi dùng: `airbyte_api_url` của Airflow, host TiDB trong Airbyte và Dremio.
+5. **DNS**: điền `private_dns_zone_id` mới vào stack network. Tên không đổi, nên không phải sửa `airbyte_api_url` hay host TiDB.
+
+## B2. Chuyển từ private IP sang tên nội bộ
+
+Private IP giữ nguyên qua stop/start nhưng **đổi khi EC2 bị tạo lại**. Gọi bằng `airbyte.data-platform.internal` thì bên gọi không phải sửa gì. Làm một lần, theo thứ tự:
+
+1. Tạo zone. Phần DNS trong plan chỉ được **thêm** `terraform_data.dns_vpc`, `aws_route53_zone.service`, `aws_route53_record.service`. Dừng nếu EC2 hoặc ổ data bị replace.
+
+   ```bash
+   terraform -chdir=airbyte/terraform apply
+   ```
+
+2. Lấy zone ID, điền vào `airbyte.private_dns_zone_id` trong `data-platform-network/terraform/lab.auto.tfvars`:
+
+   ```bash
+   terraform -chdir=airbyte/terraform output -raw private_dns_zone_id
+   ```
+
+   ```bash
+   terraform -chdir=data-platform-network/terraform apply
+   ```
+
+3. Đặt `airbyte_api_url` của Airflow bằng output `airbyte_api_url` của Airbyte, rồi đưa xuống node khi không có DAG đang chạy:
+
+   ```bash
+   terraform -chdir=airflow/terraform apply
+   ```
+
+   ```bash
+   (cd airflow && python3 scripts/lab.py configure)
+   ```
+
+Từ đó, tạo lại EC2 của Airbyte chỉ cần apply `airbyte`; DNS cập nhật trong khoảng một phút. Chỉ phải điền lại zone ID khi destroy cả stack hoặc đổi VPC.
 
 ## C. Kiểm tra kết nối
 
@@ -96,10 +128,16 @@ Mở shell trên node bên gọi:
 aws ssm start-session --region ap-northeast-1 --target "$(terraform -chdir=airflow/terraform output -raw instance_id)"
 ```
 
-Trong shell đó, thử từng port đích bằng private IP:
+Trong shell đó, tên phải ra private IP hiện tại của node đích:
 
 ```bash
-timeout 5 bash -c '</dev/tcp/<private-ip-dich>/8000' && echo OPEN || echo CLOSED
+getent hosts airbyte.data-platform.internal
+```
+
+Rồi thử từng port:
+
+```bash
+timeout 5 bash -c '</dev/tcp/airbyte.data-platform.internal/8000' && echo OPEN || echo CLOSED
 ```
 
 | Từ | Tới | Mong đợi |
@@ -111,4 +149,4 @@ timeout 5 bash -c '</dev/tcp/<private-ip-dich>/8000' && echo OPEN || echo CLOSED
 | dremio-1 | tidb-1:4000 | OPEN |
 | dremio-1 | airbyte-1:8000 | CLOSED (không có link) |
 
-CLOSED ngoài dự kiến: trước hết so IP với output hiện tại của stack đích. Private IP giữ nguyên qua stop/start nhưng **đổi khi EC2 bị tạo lại**; khi đó sửa `airbyte_api_url`, apply Airflow rồi chạy `python3 scripts/lab.py configure`. Tiếp theo kiểm tra node đích đã start và service đã lên, sau đó `terraform -chdir=data-platform-network/terraform plan` có báo drift không.
+Tên không phân giải: `terraform output links` của stack network phải có `private_dns = true`; thiếu thì điền `private_dns_zone_id`. CLOSED ngoài dự kiến: kiểm tra node đích đã start và service đã lên, sau đó `terraform -chdir=data-platform-network/terraform plan` có báo drift không.

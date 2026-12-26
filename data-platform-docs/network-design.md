@@ -43,7 +43,7 @@ flowchart LR
 |---|---|
 | CIDR overlap | Không (bảng trên) |
 | Private IP connectivity | Route qua peering tới CIDR của VPC kia; SG quyết định port nào mở |
-| DNS | Dùng private IP từ output (ổn định qua stop/start), không phụ thuộc DNS giữa các VPC |
+| DNS | `airbyte`, `tidb`, `dremio` + `.data-platform.internal`: mỗi stack sở hữu một private hosted zone, bản ghi đi theo private IP của EC2. Stack network gắn zone vào VPC bên gọi. Tùy chọn DNS của peering để Disabled |
 | Routing | Mỗi VPC một route table (`0.0.0.0/0 → IGW`); stack network thêm một route cho mỗi VPC được nối |
 | SG references | Rule SG→SG (không CIDR), thuộc stack network. Khác account: `<account-id>/<sg-id>`. Bắt buộc cùng region |
 | Internet cho package/image | Public IPv4 tự cấp, chỉ egress: Docker Hub, GitHub (abctl, Compose), PyPI, raw.githubusercontent.com (constraints), dnf AL2023, SSM |
@@ -71,6 +71,7 @@ Chỉ chọn **một** cách cho mỗi cặp: `*_security_group_id` trong stack 
 
 | Phần | Cách làm |
 |---|---|
+| DNS | Phía sở hữu zone cấp authorization, phía gọi gắn zone vào VPC; stack network làm cả hai |
 | Mạng | Mỗi hệ thống một provider trong stack network (`profile` hoặc `assume_role_arn`); phía đích tự accept peering |
 | Bucket destination của Airbyte | Bucket policy chỉ đọc cho role được liệt kê (`destination_reader_role_arns`) |
 | Credential API Airbyte | Airflow assume role chỉ đọc client-id/client-secret (`credentials_reader_role_arns`, `airbyte_credentials_role_arn`) |

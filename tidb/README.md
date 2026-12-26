@@ -268,7 +268,7 @@ python3 scripts/lab.py topology
 Dừng cụm, snapshot nếu cần giữ dữ liệu, rồi:
 
 ```bash
-terraform -chdir=terraform destroy
+terraform -chdir=terraform destroy -auto-approve
 ```
 
 Xóa schedule group cũng xóa mọi lịch phiên còn lại trong group. Hai tham số `/tidb-lab/<name>/session` và `/tidb-lab/<name>/lock` do script tạo, cần xóa thủ công nếu không dùng nữa.

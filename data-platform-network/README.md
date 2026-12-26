@@ -1,6 +1,6 @@
 # data-platform-network — nối riêng tư giữa TiDB, Airbyte, Airflow, Dremio
 
-Mỗi hệ thống nằm trong VPC của mình (sau này có thể ở account riêng). Stack này sở hữu **mọi thứ nằm giữa** các VPC: VPC peering, route hai chiều và rule Security Group. Bốn stack ứng dụng không biết gì về peering.
+Mỗi hệ thống nằm trong VPC của mình (sau này có thể ở account riêng). Stack này sở hữu **mọi thứ nằm giữa** các VPC: VPC peering, route hai chiều, rule Security Group, và việc gắn tên DNS nội bộ vào VPC bên gọi. Bốn stack ứng dụng không biết gì về peering.
 
 ```mermaid
 flowchart LR
@@ -41,7 +41,7 @@ terraform -chdir=terraform output links
 
 | Biến | Ý nghĩa |
 |---|---|
-| `tidb`, `airbyte`, `airflow`, `dremio` | `account_id`, `subnet_id`, `security_group_id`; tùy chọn `profile` hoặc `assume_role_arn` khi khác account |
+| `tidb`, `airbyte`, `airflow`, `dremio` | `account_id`, `subnet_id`, `security_group_id`; tùy chọn `private_dns_zone_id`; `profile` hoặc `assume_role_arn` khi khác account |
 | `links` | Các link được tạo; bỏ bớt link không dùng |
 | `ports` | Port phía đích; `tidb_sql = 6000` nếu đi qua TiProxy |
 
@@ -49,9 +49,13 @@ Khi stack ứng dụng tạo lại VPC, subnet hoặc SG: điền ID mới và a
 
 **Destroy stack này trước**, rồi mới destroy các stack ứng dụng.
 
+## Gọi bằng tên
+
+Airbyte, TiDB và Dremio mỗi stack có một private zone (`airbyte.data-platform.internal`, `tidb...`, `dremio...`), bản ghi đi theo private IP của EC2. Điền output `private_dns_zone_id` của chúng vào đây thì bên gọi phân giải được tên. EC2 bị tạo lại không cần sửa gì ở bên gọi. Tùy chọn DNS trên trang Peering connections để Disabled là đúng.
+
 ## Khác account
 
-Xem [`examples/cross-account.tfvars.example`](terraform/examples/cross-account.tfvars.example) và [hướng dẫn chuyển đổi](../data-platform-docs/vpc-split-migration.md#b-chuyển-một-hệ-thống-sang-account-khác). Danh tính dùng ở mỗi account cần quyền đọc VPC/subnet/route table/SG, và quản lý peering, route, rule SG.
+Xem [`examples/cross-account.tfvars.example`](terraform/examples/cross-account.tfvars.example) và [hướng dẫn chuyển đổi](../data-platform-docs/vpc-split-migration.md#b-chuyển-một-hệ-thống-sang-account-khác). Danh tính dùng ở mỗi account cần quyền đọc VPC/subnet/route table/SG, và quản lý peering, route, rule SG, gắn hosted zone (Route 53).
 
 Hệ thống để `null` vẫn có provider dùng credential mặc định; nếu chỉ đăng nhập bằng profile, hãy đặt `AWS_PROFILE`.
 

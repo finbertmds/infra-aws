@@ -15,9 +15,10 @@ variable "client" {
 variable "server" {
   description = "Side that accepts connections on ports."
   type = object({
-    account_id        = string
-    subnet_id         = string
-    security_group_id = string
+    account_id          = string
+    subnet_id           = string
+    security_group_id   = string
+    private_dns_zone_id = optional(string)
   })
 }
 

@@ -129,7 +129,7 @@ Chỉ làm khi hai lab trên và sync Airbyte thủ công đã thành công. Kh�
 
 ### Bước 1 — Cho hai node kết nối được với nhau
 
-Hai stack mặc định tạo VPC riêng. Tunnel `localhost` chỉ phục vụ máy bạn; Airflow trên EC2 phải dùng **private IP** của Airbyte trong mạng có route tới nhau. Giữ hai VPC riêng và nối chúng bằng stack [`data-platform-network/`](../../data-platform-network/README.md).
+Hai stack mặc định tạo VPC riêng. Tunnel `localhost` chỉ phục vụ máy bạn; Airflow trên EC2 phải gọi Airbyte qua mạng riêng, bằng tên `airbyte.data-platform.internal`. Giữ hai VPC riêng và nối chúng bằng stack [`data-platform-network/`](../../data-platform-network/README.md).
 
 Từ `airflow/`, lấy các giá trị:
 

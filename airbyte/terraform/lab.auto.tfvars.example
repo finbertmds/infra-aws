@@ -1,5 +1,5 @@
 # Sao chép thành lab.auto.tfvars rồi sửa giá trị (file *.tfvars bị .gitignore bỏ qua).
-#   Copy-Item terraform/lab.auto.tfvars.example terraform/lab.auto.tfvars
+#   cp -n terraform/lab.auto.tfvars.example terraform/lab.auto.tfvars
 
 # Bắt buộc: ID tài khoản AWS được phép triển khai (allowed_account_ids).
 account_id = "123456789012"
@@ -48,3 +48,11 @@ admin_email = "admin@example.com"
 # s3_source_bucket_names = ["stg-s3-dremio"]
 
 # extra_tags = { Owner = "your-name" }
+
+# --- Tên DNS nội bộ (Route 53 private zone, khoảng $0.50/tháng). null = tắt, gọi bằng IP. ---
+# private_dns_name = "airbyte.data-platform.internal"
+
+# --- Xóa bucket khi destroy ---
+# terraform destroy tự xóa hết object (kể cả version cũ) rồi xóa bucket. Dữ liệu S3 mất vĩnh viễn;
+# đặt false nếu muốn giữ bucket còn object.
+bucket_force_destroy = true

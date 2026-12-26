@@ -173,3 +173,32 @@ run "bad_port" {
   }
   expect_failures = [var.ports]
 }
+
+run "private_dns_only_for_systems_with_a_zone" {
+  command = apply
+  variables {
+    airbyte = {
+      account_id          = "123456789012"
+      subnet_id           = "subnet-0000000000000044"
+      security_group_id   = "sg-0000000000000044"
+      private_dns_zone_id = "Z0123456789ABCDEFGHIJ"
+    }
+  }
+  assert {
+    condition     = output.links["airflow-airbyte"].private_dns && !output.links["airflow-tidb"].private_dns && !output.links["airbyte-tidb"].private_dns
+    error_message = "Only callers of a system with a zone ID get its private DNS."
+  }
+}
+
+run "bad_zone_id" {
+  command = plan
+  variables {
+    airbyte = {
+      account_id          = "123456789012"
+      subnet_id           = "subnet-0000000000000044"
+      security_group_id   = "sg-0000000000000044"
+      private_dns_zone_id = "airbyte.data-platform.internal"
+    }
+  }
+  expect_failures = [var.airbyte]
+}

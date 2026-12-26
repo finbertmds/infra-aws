@@ -26,13 +26,14 @@ variable "region" {
 }
 
 variable "tidb" {
-  description = "TiDB system: owner account, node subnet and node security group; optional profile / assume_role_arn to reach that account. Null: not deployed, its links are skipped."
+  description = "TiDB system: owner account, node subnet and node security group; optional private_dns_zone_id (its private name becomes resolvable from the callers) and profile / assume_role_arn to reach that account. Null: not deployed, its links are skipped."
   type = object({
-    account_id        = string
-    subnet_id         = string
-    security_group_id = string
-    profile           = optional(string)
-    assume_role_arn   = optional(string)
+    account_id          = string
+    subnet_id           = string
+    security_group_id   = string
+    private_dns_zone_id = optional(string)
+    profile             = optional(string)
+    assume_role_arn     = optional(string)
   })
   default = null
 
@@ -47,19 +48,25 @@ variable "tidb" {
   }
 
   validation {
+    condition     = try(var.tidb.private_dns_zone_id, null) == null || can(regex("^Z[A-Z0-9]{5,31}$", var.tidb.private_dns_zone_id))
+    error_message = "tidb.private_dns_zone_id must be a hosted zone ID such as Z0123456789ABCDEFGHIJ, or null."
+  }
+
+  validation {
     condition     = try(var.tidb.assume_role_arn, null) == null || can(regex("^arn:aws:iam::[0-9]{12}:role/.+$", var.tidb.assume_role_arn))
     error_message = "tidb.assume_role_arn must be an IAM role ARN, or null."
   }
 }
 
 variable "airbyte" {
-  description = "Airbyte system: owner account, node subnet and node security group; optional profile / assume_role_arn to reach that account. Null: not deployed, its links are skipped."
+  description = "Airbyte system: owner account, node subnet and node security group; optional private_dns_zone_id (its private name becomes resolvable from the callers) and profile / assume_role_arn to reach that account. Null: not deployed, its links are skipped."
   type = object({
-    account_id        = string
-    subnet_id         = string
-    security_group_id = string
-    profile           = optional(string)
-    assume_role_arn   = optional(string)
+    account_id          = string
+    subnet_id           = string
+    security_group_id   = string
+    private_dns_zone_id = optional(string)
+    profile             = optional(string)
+    assume_role_arn     = optional(string)
   })
   default = null
 
@@ -74,19 +81,25 @@ variable "airbyte" {
   }
 
   validation {
+    condition     = try(var.airbyte.private_dns_zone_id, null) == null || can(regex("^Z[A-Z0-9]{5,31}$", var.airbyte.private_dns_zone_id))
+    error_message = "airbyte.private_dns_zone_id must be a hosted zone ID such as Z0123456789ABCDEFGHIJ, or null."
+  }
+
+  validation {
     condition     = try(var.airbyte.assume_role_arn, null) == null || can(regex("^arn:aws:iam::[0-9]{12}:role/.+$", var.airbyte.assume_role_arn))
     error_message = "airbyte.assume_role_arn must be an IAM role ARN, or null."
   }
 }
 
 variable "airflow" {
-  description = "Airflow system: owner account, node subnet and node security group; optional profile / assume_role_arn to reach that account. Null: not deployed, its links are skipped."
+  description = "Airflow system: owner account, node subnet and node security group; optional private_dns_zone_id (its private name becomes resolvable from the callers) and profile / assume_role_arn to reach that account. Null: not deployed, its links are skipped."
   type = object({
-    account_id        = string
-    subnet_id         = string
-    security_group_id = string
-    profile           = optional(string)
-    assume_role_arn   = optional(string)
+    account_id          = string
+    subnet_id           = string
+    security_group_id   = string
+    private_dns_zone_id = optional(string)
+    profile             = optional(string)
+    assume_role_arn     = optional(string)
   })
   default = null
 
@@ -101,19 +114,25 @@ variable "airflow" {
   }
 
   validation {
+    condition     = try(var.airflow.private_dns_zone_id, null) == null || can(regex("^Z[A-Z0-9]{5,31}$", var.airflow.private_dns_zone_id))
+    error_message = "airflow.private_dns_zone_id must be a hosted zone ID such as Z0123456789ABCDEFGHIJ, or null."
+  }
+
+  validation {
     condition     = try(var.airflow.assume_role_arn, null) == null || can(regex("^arn:aws:iam::[0-9]{12}:role/.+$", var.airflow.assume_role_arn))
     error_message = "airflow.assume_role_arn must be an IAM role ARN, or null."
   }
 }
 
 variable "dremio" {
-  description = "Dremio system: owner account, node subnet and node security group; optional profile / assume_role_arn to reach that account. Null: not deployed, its links are skipped."
+  description = "Dremio system: owner account, node subnet and node security group; optional private_dns_zone_id (its private name becomes resolvable from the callers) and profile / assume_role_arn to reach that account. Null: not deployed, its links are skipped."
   type = object({
-    account_id        = string
-    subnet_id         = string
-    security_group_id = string
-    profile           = optional(string)
-    assume_role_arn   = optional(string)
+    account_id          = string
+    subnet_id           = string
+    security_group_id   = string
+    private_dns_zone_id = optional(string)
+    profile             = optional(string)
+    assume_role_arn     = optional(string)
   })
   default = null
 
@@ -125,6 +144,11 @@ variable "dremio" {
       false,
     )
     error_message = "dremio needs a 12-digit account_id, a subnet-... ID and an sg-... ID."
+  }
+
+  validation {
+    condition     = try(var.dremio.private_dns_zone_id, null) == null || can(regex("^Z[A-Z0-9]{5,31}$", var.dremio.private_dns_zone_id))
+    error_message = "dremio.private_dns_zone_id must be a hosted zone ID such as Z0123456789ABCDEFGHIJ, or null."
   }
 
   validation {

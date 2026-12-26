@@ -156,15 +156,25 @@ Sau 15-20 phút: `python3 scripts/lab.py status` → `stopped`, lịch `not foun
 
 Destroy Airflow **trước** Airbyte/Dremio/TiDB (stack này thêm rule vào SG của chúng).
 
+Nếu `lab.auto.tfvars` đã có `bucket_force_destroy = true` (có sẵn trong file mẫu) và đã apply thì bỏ qua lệnh bật cờ dưới đây.
+
+Chạy lệnh này **khi EC2 đang chạy, trước `lab.py stop`**: EC2 đã stop không còn public IP, nên apply sẽ đòi tạo lại EC2.
+
+Cho phép Terraform tự xóa sạch bucket (DAG, logs và log ALB nếu bật HTTPS). Lệnh này chưa xóa gì, chỉ bật cờ `force_destroy`; object và mọi version cũ bị **xóa vĩnh viễn** ở bước destroy ngay sau. Cần giữ file nào thì tải về trước (`aws s3 sync`). Muốn giữ bucket thì bỏ qua lệnh này: destroy sẽ báo lỗi ở bucket còn object.
+
+```bash
+terraform -chdir=terraform apply -auto-approve -var bucket_force_destroy=true -target=aws_s3_bucket.lab -target='module.public_https[0].aws_s3_bucket.access_logs'
+```
+
 ```bash
 python3 scripts/lab.py stop
 ```
 
 ```bash
-terraform -chdir=terraform destroy
+terraform -chdir=terraform destroy -auto-approve
 ```
 
-Destroy xóa EBS data (metadata DB, secret files). Bucket còn object (DAG, log, phiên bản cũ) làm destroy lỗi trừ khi `bucket_force_destroy = true`. Tham số SSM `/airflow-lab/<name>/*` xóa thủ công.
+Destroy xóa EBS data (metadata DB, secret files). Tham số SSM `/airflow-lab/<name>/*` xóa thủ công.
 
 ## Kiểm tra chi phí sau khi stop
 

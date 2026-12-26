@@ -131,15 +131,25 @@ Kỳ vọng: node `stopped`, session `state=active` với deadline đã qua (l�
 
 Destroy Dremio **trước** TiDB nếu Dremio nằm trong subnet TiDB lab.
 
+Nếu `lab.auto.tfvars` đã có `bucket_force_destroy = true` (có sẵn trong file mẫu) và đã apply thì bỏ qua lệnh bật cờ dưới đây.
+
+Chạy lệnh này **khi EC2 đang chạy, trước `lab.py stop`**: EC2 đã stop không còn public IP, nên apply sẽ đòi tạo lại EC2.
+
+Cho phép Terraform tự xóa sạch bucket (bucket lab và log ALB nếu bật HTTPS). Lệnh này chưa xóa gì, chỉ bật cờ `force_destroy`; object và mọi version cũ bị **xóa vĩnh viễn** ở bước destroy ngay sau. Cần giữ file nào thì tải về trước (`aws s3 sync`). Muốn giữ bucket thì bỏ qua lệnh này: destroy sẽ báo lỗi ở bucket còn object.
+
+```bash
+terraform -chdir=terraform apply -auto-approve -var bucket_force_destroy=true -target=aws_s3_bucket.lab -target='module.public_https[0].aws_s3_bucket.access_logs'
+```
+
 ```bash
 python3 scripts/lab.py stop
 ```
 
 ```bash
-terraform -chdir=terraform destroy
+terraform -chdir=terraform destroy -auto-approve
 ```
 
-Bucket lab không xóa được nếu còn object (trừ khi `lab_bucket_force_destroy = true`). Snapshot thủ công không bị Terraform xóa. Tham số SSM `/dremio-lab/<name>/session` do CLI tạo, xóa thủ công nếu muốn:
+Snapshot thủ công không bị Terraform xóa. Tham số SSM `/dremio-lab/<name>/session` do CLI tạo, xóa thủ công nếu muốn:
 
 ```bash
 aws ssm delete-parameter --region <region> --name /dremio-lab/dremio-lab/session

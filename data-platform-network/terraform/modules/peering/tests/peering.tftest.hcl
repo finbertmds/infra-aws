@@ -72,6 +72,11 @@ run "same_account" {
     )
     error_message = "Rules must open only the listed ports, from the client security group, never from a CIDR."
   }
+
+  assert {
+    condition     = length(aws_route53_zone_association.client) == 0 && length(aws_route53_vpc_association_authorization.client) == 0 && !output.link.private_dns
+    error_message = "Without a zone ID nothing is associated."
+  }
 }
 
 run "cross_account" {
@@ -125,4 +130,38 @@ run "stale_security_group_is_refused" {
   }
 
   expect_failures = [aws_vpc_peering_connection.this]
+}
+
+run "private_dns_same_account" {
+  command = apply
+
+  variables {
+    server = { account_id = "123456789012", subnet_id = "subnet-0000000000000043", security_group_id = "sg-0000000000000043", private_dns_zone_id = "Z0123456789ABCDEFGHIJ" }
+  }
+
+  assert {
+    condition = (
+      aws_route53_zone_association.client[0].zone_id == "Z0123456789ABCDEFGHIJ" &&
+      aws_route53_zone_association.client[0].vpc_id == "vpc-0000000000000045" &&
+      length(aws_route53_vpc_association_authorization.client) == 0 && output.link.private_dns
+    )
+    error_message = "The server zone must be associated with the client VPC, without authorization inside one account."
+  }
+}
+
+run "private_dns_cross_account" {
+  command = apply
+
+  variables {
+    server = { account_id = "210987654321", subnet_id = "subnet-0000000000000043", security_group_id = "sg-0000000000000043", private_dns_zone_id = "Z0123456789ABCDEFGHIJ" }
+  }
+
+  assert {
+    condition = (
+      aws_route53_vpc_association_authorization.client[0].vpc_id == "vpc-0000000000000045" &&
+      aws_route53_vpc_association_authorization.client[0].zone_id == "Z0123456789ABCDEFGHIJ" &&
+      length(aws_route53_zone_association.client) == 1
+    )
+    error_message = "Across accounts the zone owner must authorize the client VPC first."
+  }
 }

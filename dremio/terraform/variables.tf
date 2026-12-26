@@ -325,8 +325,8 @@ variable "create_lab_bucket" {
   nullable    = false
 }
 
-variable "lab_bucket_force_destroy" {
-  description = "Let terraform destroy delete the lab bucket even if it still holds objects."
+variable "bucket_force_destroy" {
+  description = "Let terraform destroy delete the lab bucket and the HTTPS access log bucket even if they still hold objects."
   type        = bool
   default     = false
   nullable    = false

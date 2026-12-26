@@ -213,3 +213,40 @@ run "invalid_version_fails" {
 
   expect_failures = [var.tidb_version]
 }
+
+override_resource {
+  target = aws_instance.node["tidb-2"]
+  values = { private_ip = "10.42.1.32" }
+}
+
+run "private_dns_default" {
+  command = apply
+
+  assert {
+    condition     = aws_route53_zone.service[0].name == "tidb.data-platform.internal" && aws_route53_record.service[0].records == toset(["10.42.1.31"])
+    error_message = "The private name must resolve to the TiDB SQL node, not to PD/TiKV."
+  }
+}
+
+run "private_dns_disabled" {
+  command = apply
+
+  variables {
+    private_dns_name = null
+  }
+
+  assert {
+    condition     = length(aws_route53_zone.service) == 0 && output.private_dns_zone_id == null
+    error_message = "Without private_dns_name no zone may exist."
+  }
+}
+
+run "bad_private_dns_name" {
+  command = plan
+
+  variables {
+    private_dns_name = "TIDB"
+  }
+
+  expect_failures = [var.private_dns_name]
+}

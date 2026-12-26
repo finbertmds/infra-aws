@@ -365,7 +365,7 @@ variable "enable_s3_gateway_endpoint" {
 # --- Integration -------------------------------------------------------------------
 
 variable "airbyte_api_url" {
-  description = "Airbyte public API base URL (airbyte stack output airbyte_api_url, e.g. http://10.42.1.20:8000/api/public/v1). Null: no Airbyte connection is configured."
+  description = "Airbyte public API base URL (airbyte stack output airbyte_api_url, e.g. http://airbyte.data-platform.internal:8000/api/public/v1). Null: no Airbyte connection is configured."
   type        = string
   default     = null
 

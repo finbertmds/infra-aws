@@ -175,7 +175,8 @@ Phụ thuộc một chiều, chỉ qua giá trị đầu vào (không `terraform
 | Tài nguyên | Chủ sở hữu (state) | Stack khác làm gì |
 |---|---|---|
 | VPC/subnet/IGW/route table của mỗi hệ thống | stack của hệ thống đó | `data-platform-network` thêm route tới VPC được nối |
-| VPC peering, route và rule SG liên VPC | `data-platform-network/` | Không đụng tới |
+| VPC peering, route và rule SG liên VPC, gắn private zone vào VPC bên gọi | `data-platform-network/` | Không đụng tới |
+| Private zone và bản ghi `<hệ thống>.data-platform.internal` | `airbyte/`, `tidb/`, `dremio/` | Gọi bằng tên, không dùng IP |
 | SG `tidb-lab-cluster` | `tidb/` | `data-platform-network` thêm rule 4000 từ SG Airbyte, Dremio, Airflow (resource rời; SG không có rule inline) |
 | SG `airbyte-lab-airbyte` | `airbyte/` | `data-platform-network` thêm rule 8000 |
 | SG `dremio-lab-dremio` | `dremio/` | `data-platform-network` thêm rule 9047, 32010 |
@@ -220,7 +221,7 @@ Region ap-southeast-2, USD, on-demand, giá 2026-12-17. Chi tiết, công thức
 | Shared (VPC, IGW, S3 gateway endpoint, VPC peering) | $0 | $0 | $0 | $0 |
 | **Total** | **$160.9** | **$270.2** | **$1,047.1** | **$50.8** |
 
-VPC peering không có phí theo giờ; dữ liệu trong cùng AZ không tính phí, khác AZ tính phí truyền liên AZ.
+Bảng trên chưa gồm Route 53 private zone: khoảng $0.50/tháng cho mỗi hệ thống Airbyte, TiDB, Dremio đã deploy, kể cả khi tắt. VPC peering không có phí theo giờ; dữ liệu trong cùng AZ không tính phí, khác AZ tính phí truyền liên AZ.
 
 File running cost gốc (24/7, kiến trúc production): Airbyte $598.59 + Airflow $555.42 + TiDB $4,796.24 = **$5,950.25/tháng** (¥946,149 với tỷ giá 159.01).
 

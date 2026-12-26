@@ -151,7 +151,7 @@ airbyte/
 | Destination TiDB không có trong registry | Câu hỏi mở; dùng S3/MySQL |
 | Một node, không HA, không backup tự động | Snapshot; final snapshot |
 | Chart 2.1.1 không có các bản vá mới hơn (2.6.x) | Đổi `airbyte_chart_version` sau khi kiểm tra |
-| Ingress của abctl có thể chỉ nhận một số host → Airflow gọi bằng IP bị 404 (chưa kiểm chứng) | Biến `airbyte_ingress_host` (truyền `--host`, cài lại khi đổi) + dùng tên DNS private trong `airbyte_api_url` |
+| Ingress của abctl có thể chỉ nhận một số host → Airflow gọi bằng IP bị 404 (chưa kiểm chứng) | Biến `airbyte_ingress_host` (truyền `--host`, cài lại khi đổi) + dùng `private_dns_name` trong `airbyte_api_url` |
 | S3 storage `instanceProfile` của chart 2.1.1 có thể cần thêm khóa (ví dụ `secretName`) — chỉ đối chiếu docs + values, chưa render chart | Kiểm tra `abctl-install.log`; tạm dùng `use_s3_storage = false` (MinIO trên EBS) |
 
 ## 23. Assumptions và open questions

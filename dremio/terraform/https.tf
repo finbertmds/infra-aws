@@ -23,6 +23,7 @@ module "public_https" {
   alb_availability_zone     = var.https_alb_availability_zone
   allowed_ipv4_cidrs        = var.https_allowed_ipv4_cidrs
   access_log_retention_days = var.https_access_log_retention_days
+  force_destroy_logs        = var.bucket_force_destroy
 
   # Subnet route table must be associated before the child looks it up by subnet.
   depends_on = [aws_route_table_association.public, aws_route.public_internet]

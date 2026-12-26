@@ -43,7 +43,8 @@ t3.medium = ½ t3.large theo bảng giá t3 (không đọc trực tiếp dòng t
 | TiDB SSM | | | | $0.24 |
 | **TiDB tổng** | | | | **$50.21** |
 | **Dremio lab** | theo [../dremio/docs/cost-estimation.md](../dremio/docs/cost-estimation.md) | | | **$61.60** |
-| Shared | VPC, IGW, route, SG, S3 gateway endpoint | | $0 | $0 |
+| Shared | VPC, IGW, route, SG, S3 gateway endpoint, VPC peering | | $0 | $0 |
+| Shared (thêm 2026-12-26, chưa cộng vào tổng) | Route 53 private zone | $0.50/zone/tháng, tối đa 3 zone | $1.50 | $1.50 |
 | NAT Gateway, ALB, NLB, EKS, MWAA, RDS, CloudWatch Logs, Secrets Manager, KMS CMK | không tạo | 0 | — | $0 |
 
 Công thức: `EC2 = giá/giờ × giờ chạy`; `IPv4 = 0.005 × số IP × giờ chạy`; `EBS = GB cấp phát × 0.096` (tính cả khi stopped); stopped = EBS + S3.

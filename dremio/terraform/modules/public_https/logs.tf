@@ -1,6 +1,6 @@
 resource "aws_s3_bucket" "access_logs" {
   bucket        = "${local.name}-logs-${local.account_id}-${local.region}"
-  force_destroy = false
+  force_destroy = var.force_destroy_logs
 }
 
 resource "aws_s3_bucket_public_access_block" "access_logs" {

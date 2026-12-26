@@ -24,7 +24,7 @@ TiDB thấy địa chỉ nguồn là private IP của node gọi (peering không
 
 Đăng nhập `http://localhost:8000` (mật khẩu: [operation-guide.md](operation-guide.md#credential)). Chi tiết từng màn hình: [../airbyte/docs/connectors.md](../airbyte/docs/connectors.md).
 
-1. Source **TiDB** (hoặc MySQL): host = private IP `tidb-1` (`terraform -chdir=tidb/terraform output nodes`), port 4000, database `lab`, user `airbyte`.
+1. Source **TiDB** (hoặc MySQL): host = `tidb.data-platform.internal`, port 4000, database `lab`, user `airbyte`.
 2. Destination **S3**: bucket = output `destination_bucket_name`, path `tidb/`, region `ap-northeast-1`, format CSV, **để trống access key** (dùng instance profile).
 3. Connection: stream `orders`, sync mode Full refresh | Overwrite, schedule **Manual** (Airflow lập lịch).
 4. Lấy Connection ID từ URL `.../connections/<connection-id>/...`.

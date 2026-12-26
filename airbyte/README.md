@@ -164,6 +164,16 @@ Log/state nằm trên S3 bucket state/logs. Khôi phục, nâng cấp: [docs/tro
 
 Destroy `data-platform-network/` trước nếu đang dùng. Nếu Airflow nằm chung VPC hoặc thêm rule vào SG Airbyte, destroy Airflow trước. Nếu Airbyte nằm trong subnet TiDB lab, destroy Airbyte trước TiDB.
 
+Nếu `lab.auto.tfvars` đã có `bucket_force_destroy = true` (có sẵn trong file mẫu) và đã apply thì bỏ qua lệnh bật cờ dưới đây.
+
+Chạy lệnh này **khi EC2 đang chạy, trước `lab.py stop`**: EC2 đã stop không còn public IP, nên apply sẽ đòi tạo lại EC2.
+
+Cho phép Terraform tự xóa sạch bucket (state/logs, destination và log ALB nếu bật HTTPS). Lệnh này chưa xóa gì, chỉ bật cờ `force_destroy`; object và mọi version cũ bị **xóa vĩnh viễn** ở bước destroy ngay sau. Cần giữ file nào thì tải về trước (`aws s3 sync`). Muốn giữ bucket thì bỏ qua lệnh này: destroy sẽ báo lỗi ở bucket còn object.
+
+```bash
+terraform -chdir=terraform apply -auto-approve -var bucket_force_destroy=true -target=aws_s3_bucket.lab -target='module.public_https[0].aws_s3_bucket.access_logs'
+```
+
 ```bash
 python3 scripts/lab.py stop
 ```
@@ -172,7 +182,7 @@ python3 scripts/lab.py stop
 terraform -chdir=terraform destroy -auto-approve
 ```
 
-Destroy xóa ổ dữ liệu (metadata DB, connection). Giữ lại: `data_volume_final_snapshot = true` + apply trước. Bucket còn object làm destroy lỗi trừ khi `bucket_force_destroy = true`. Tham số SSM `/airbyte-lab/<name>/*` do node/CLI tạo, xóa thủ công.
+Destroy xóa ổ dữ liệu (metadata DB, connection). Giữ lại: `data_volume_final_snapshot = true` + apply trước. Tham số SSM `/airbyte-lab/<name>/*` do node/CLI tạo, xóa thủ công.
 
 ## Kiểm tra chi phí sau khi stop
 

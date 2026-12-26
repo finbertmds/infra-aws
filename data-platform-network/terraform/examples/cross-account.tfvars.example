@@ -5,17 +5,19 @@
 region = "ap-northeast-1"
 
 tidb = {
-  account_id        = "222222222222"
-  subnet_id         = "subnet-0aaaaaaaaaaaaaa42"
-  security_group_id = "sg-0aaaaaaaaaaaaaa42"
-  assume_role_arn   = "arn:aws:iam::222222222222:role/data-platform-network"
+  account_id          = "222222222222"
+  subnet_id           = "subnet-0aaaaaaaaaaaaaa42"
+  security_group_id   = "sg-0aaaaaaaaaaaaaa42"
+  private_dns_zone_id = "Z0AAAAAAAAAAAAAAAA42"
+  assume_role_arn     = "arn:aws:iam::222222222222:role/data-platform-network"
 }
 
 airbyte = {
-  account_id        = "111111111111"
-  subnet_id         = "subnet-0aaaaaaaaaaaaaa44"
-  security_group_id = "sg-0aaaaaaaaaaaaaa44"
-  profile           = "data-platform"
+  account_id          = "111111111111"
+  subnet_id           = "subnet-0aaaaaaaaaaaaaa44"
+  security_group_id   = "sg-0aaaaaaaaaaaaaa44"
+  private_dns_zone_id = "Z0AAAAAAAAAAAAAAAA44"
+  profile             = "data-platform"
 }
 
 airflow = {
@@ -26,8 +28,9 @@ airflow = {
 }
 
 dremio = {
-  account_id        = "111111111111"
-  subnet_id         = "subnet-0aaaaaaaaaaaaaa43"
-  security_group_id = "sg-0aaaaaaaaaaaaaa43"
-  profile           = "data-platform"
+  account_id          = "111111111111"
+  subnet_id           = "subnet-0aaaaaaaaaaaaaa43"
+  security_group_id   = "sg-0aaaaaaaaaaaaaa43"
+  private_dns_zone_id = "Z0AAAAAAAAAAAAAAAA43"
+  profile             = "data-platform"
 }

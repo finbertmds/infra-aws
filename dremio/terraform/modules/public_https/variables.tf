@@ -87,3 +87,10 @@ variable "access_log_retention_days" {
     error_message = "access_log_retention_days must be a whole number between 1 and 3650."
   }
 }
+
+variable "force_destroy_logs" {
+  description = "Let Terraform delete the access log bucket even if it still holds logs."
+  type        = bool
+  default     = false
+  nullable    = false
+}

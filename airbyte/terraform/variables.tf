@@ -197,9 +197,8 @@ variable "airbyte_port" {
 variable "airbyte_ingress_host" {
   description = <<-EOT
     Optional FQDN passed to `abctl local install --host` (abctl then also accepts localhost and
-    host.docker.internal). Null (default): no --host. If Airflow gets HTTP 404 when calling the API by
-    private IP, set it to the node's private DNS name (ip-10-42-1-20.<region>.compute.internal) and
-    use that name in the airflow stack's airbyte_api_url.
+    host.docker.internal). Null (default): no --host, any name is accepted. If you set it, use the
+    value of private_dns_name, because that is the host Airflow calls (output airbyte_api_url).
   EOT
   type        = string
   default     = null

@@ -101,7 +101,7 @@ nằm trong [ước tính lab hiện tại](cost-estimation.md). Xem
 [VPC pricing](https://aws.amazon.com/vpc/pricing/).
 
 Để gỡ HTTPS, đặt `enable_public_https = false`, xem plan rồi apply. Bucket log
-có `force_destroy = false`: nếu còn log, bước xóa bucket bị chặn. Lưu trữ log cần
+có `force_destroy = false` trừ khi `bucket_force_destroy = true`: nếu còn log, bước xóa bucket bị chặn. Lưu trữ log cần
 giữ rồi làm trống **bucket access log** trước khi apply lại. Không dùng bucket
 nguồn dữ liệu Dremio cho bước này. `destroy` toàn stack sẽ hủy cả lab.
 

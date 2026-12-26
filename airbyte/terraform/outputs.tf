@@ -33,8 +33,8 @@ output "private_ip" {
 }
 
 output "airbyte_api_url" {
-  description = "Airbyte public API base URL inside the VPC. Pass it to the airflow stack as airbyte_api_url."
-  value       = "http://${aws_instance.airbyte.private_ip}:${var.airbyte_port}/api/public/v1"
+  description = "Airbyte public API base URL on the private network: by private DNS name, or by private IP when private_dns_name is null. Pass it to the airflow stack as airbyte_api_url."
+  value       = "http://${coalesce(var.private_dns_name, aws_instance.airbyte.private_ip)}:${var.airbyte_port}/api/public/v1"
 }
 
 output "credentials_parameter_prefix" {

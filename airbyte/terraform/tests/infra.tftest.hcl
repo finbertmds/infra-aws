@@ -141,7 +141,7 @@ run "default_dedicated_network" {
   }
 
   assert {
-    condition     = output.airbyte_api_url == "http://${aws_instance.airbyte.private_ip}:8000/api/public/v1" && output.credentials_parameter_prefix == "/airbyte-lab/airbyte-lab/credentials"
+    condition     = output.airbyte_api_url == "http://airbyte.data-platform.internal:8000/api/public/v1" && output.credentials_parameter_prefix == "/airbyte-lab/airbyte-lab/credentials"
     error_message = "airbyte_api_url / credentials_parameter_prefix outputs (consumed by the airflow stack) are wrong."
   }
 }
@@ -338,4 +338,46 @@ run "wildcard_reader_is_refused" {
   }
 
   expect_failures = [var.destination_reader_role_arns, var.credentials_reader_role_arns]
+}
+
+run "private_dns_follows_the_instance" {
+  command = apply
+
+  assert {
+    condition = (
+      aws_route53_zone.service[0].name == "airbyte.data-platform.internal" &&
+      one(aws_route53_zone.service[0].vpc).vpc_id == aws_vpc.lab[0].id &&
+      aws_route53_record.service[0].type == "A" && aws_route53_record.service[0].ttl == 60 &&
+      aws_route53_record.service[0].records == toset([aws_instance.airbyte.private_ip]) &&
+      output.private_dns_zone_id == aws_route53_zone.service[0].zone_id
+    )
+    error_message = "The private name must resolve to the current private IP of the node, in this VPC."
+  }
+}
+
+run "private_dns_can_be_disabled" {
+  command = apply
+
+  variables {
+    private_dns_name = null
+  }
+
+  assert {
+    condition = (
+      length(aws_route53_zone.service) == 0 && length(aws_route53_record.service) == 0 &&
+      output.private_dns_zone_id == null &&
+      output.airbyte_api_url == "http://${aws_instance.airbyte.private_ip}:8000/api/public/v1"
+    )
+    error_message = "Without private_dns_name no zone exists and callers fall back to the private IP."
+  }
+}
+
+run "bad_private_dns_name" {
+  command = plan
+
+  variables {
+    private_dns_name = "http://airbyte"
+  }
+
+  expect_failures = [var.private_dns_name]
 }

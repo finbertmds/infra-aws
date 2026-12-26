@@ -10,7 +10,7 @@ resource "aws_s3_bucket" "lab" {
   count = var.create_lab_bucket ? 1 : 0
 
   bucket        = local.lab_bucket_name
-  force_destroy = var.lab_bucket_force_destroy
+  force_destroy = var.bucket_force_destroy
 
   tags = {
     Name = local.lab_bucket_name

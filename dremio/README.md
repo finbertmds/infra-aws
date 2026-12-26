@@ -212,7 +212,7 @@ Bucket chỉ đọc mặc định (như PoC). Bucket có sẵn khác: thêm tên
 
    Tùy chọn cũ, chung VPC với TiDB: `terraform/examples/with-tidb-lab.tfvars.example` (user TiDB khi đó dùng `10.42.%`). Đổi subnet của một stack Dremio đã tạo sẽ thay instance, và thay cả ổ dữ liệu nếu AZ đổi; snapshot trước.
 
-3. Bật TiDB lab và lấy IP của `tidb-1`:
+3. Bật TiDB lab (IP của `tidb-1` chỉ cần khi tắt `private_dns_name`):
 
    ```bash
    (cd ../tidb && python3 scripts/lab.py start)
@@ -229,7 +229,7 @@ Bucket chỉ đọc mặc định (như PoC). Bucket có sẵn khác: thêm tên
    GRANT SELECT ON <database>.* TO 'dremio'@'10.43.%';
    ```
 
-5. Trong Dremio: **Add Source → MySQL**, tên `tidb_lab`, Host = private IP `tidb-1`, Port `4000`, Authentication Master Credentials (user `dremio`). Thử:
+5. Trong Dremio: **Add Source → MySQL**, tên `tidb_lab`, Host = `tidb.data-platform.internal`, Port `4000`, Authentication Master Credentials (user `dremio`). Thử:
 
    ```sql
    SELECT * FROM tidb_lab.<database>.<table> LIMIT 10
@@ -275,6 +275,16 @@ Khi stopped vẫn trả tiền cho: EBS root + data (~$12.5/tháng với 130 GB 
 
 Destroy `data-platform-network/` trước. Nếu Dremio nằm trong subnet TiDB lab, destroy Dremio **trước** TiDB.
 
+Nếu `lab.auto.tfvars` đã có `bucket_force_destroy = true` (có sẵn trong file mẫu) và đã apply thì bỏ qua lệnh bật cờ dưới đây.
+
+Chạy lệnh này **khi EC2 đang chạy, trước `lab.py stop`**: EC2 đã stop không còn public IP, nên apply sẽ đòi tạo lại EC2.
+
+Cho phép Terraform tự xóa sạch bucket (bucket lab và log ALB nếu bật HTTPS). Lệnh này chưa xóa gì, chỉ bật cờ `force_destroy`; object và mọi version cũ bị **xóa vĩnh viễn** ở bước destroy ngay sau. Cần giữ file nào thì tải về trước (`aws s3 sync`). Muốn giữ bucket thì bỏ qua lệnh này: destroy sẽ báo lỗi ở bucket còn object.
+
+```bash
+terraform -chdir=terraform apply -auto-approve -var bucket_force_destroy=true -target=aws_s3_bucket.lab -target='module.public_https[0].aws_s3_bucket.access_logs'
+```
+
 ```bash
 python3 scripts/lab.py stop
 ```
@@ -283,7 +293,7 @@ python3 scripts/lab.py stop
 terraform -chdir=terraform destroy -auto-approve
 ```
 
-`destroy` xóa ổ dữ liệu (metadata, admin, source). Giữ lại: đặt `data_volume_final_snapshot = true` và `apply` trước khi destroy, hoặc snapshot thủ công ([docs/troubleshooting.md](docs/troubleshooting.md#snapshot-và-khôi-phục-dữ-liệu)). Bucket lab còn object sẽ làm destroy lỗi trừ khi `lab_bucket_force_destroy = true`. Tham số phiên `/dremio-lab/<name>/session` do CLI tạo; xóa thủ công nếu muốn.
+`destroy` xóa ổ dữ liệu (metadata, admin, source). Giữ lại: đặt `data_volume_final_snapshot = true` và `apply` trước khi destroy, hoặc snapshot thủ công ([docs/troubleshooting.md](docs/troubleshooting.md#snapshot-và-khôi-phục-dữ-liệu)). Tham số phiên `/dremio-lab/<name>/session` do CLI tạo; xóa thủ công nếu muốn.
 
 ## Kiểm tra cục bộ (không gọi AWS)
 

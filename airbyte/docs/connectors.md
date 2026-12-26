@@ -7,7 +7,7 @@ Mở UI: `python3 scripts/lab.py tunnel` → `http://localhost:8000`. Connector 
 | Trường | Giá trị lab |
 |---|---|
 | Connector | TiDB (`airbyte/source-tidb`) — hoặc MySQL nếu cần tính năng của connector certified |
-| Host | Private IP `tidb-1`: `terraform -chdir=../tidb/terraform output nodes` |
+| Host | `tidb.data-platform.internal` (chung VPC hoặc tắt DNS: private IP `tidb-1`, `terraform -chdir=../tidb/terraform output nodes`) |
 | Port | 4000 (TiDB) hoặc 6000 nếu dùng TiProxy |
 | Database / user | DB nguồn; user chỉ `SELECT` do bạn tạo, ví dụ `'airbyte'@'10.44.%'` |
 | SSL | Tắt trong lab (TiDB lab không bật TLS); bật khi kết nối TiDB thật |
@@ -46,7 +46,7 @@ Connection → **Sync now**. Log: Connection → Job history → chọn job → 
 
 ## API authentication (public API v1)
 
-Base URL trong VPC: `terraform -chdir=terraform output -raw airbyte_api_url` (`http://<private-ip>:8000/api/public/v1`); qua tunnel: `http://localhost:8000/api/public/v1`.
+Base URL trong VPC: `terraform -chdir=terraform output -raw airbyte_api_url` (`http://airbyte.data-platform.internal:8000/api/public/v1`); qua tunnel: `http://localhost:8000/api/public/v1`.
 
 Token (OAuth client credentials, hết hạn sau 15 phút) — zsh/bash, cần `jq`, đọc client từ SSM mà không in ra (chạy các lệnh trong cùng một terminal):
 

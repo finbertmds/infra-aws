@@ -360,3 +360,44 @@ run "arm_instance_is_refused" {
 
   expect_failures = [aws_instance.dremio]
 }
+
+run "private_dns_follows_the_instance" {
+  command = apply
+
+  assert {
+    condition = (
+      aws_route53_zone.service[0].name == "dremio.data-platform.internal" &&
+      one(aws_route53_zone.service[0].vpc).vpc_id == aws_vpc.lab[0].id &&
+      aws_route53_record.service[0].type == "A" && aws_route53_record.service[0].ttl == 60 &&
+      aws_route53_record.service[0].records == toset([aws_instance.dremio.private_ip]) &&
+      output.private_dns_zone_id == aws_route53_zone.service[0].zone_id
+    )
+    error_message = "The private name must resolve to the current private IP of the node, in this VPC."
+  }
+}
+
+run "private_dns_can_be_disabled" {
+  command = apply
+
+  variables {
+    private_dns_name = null
+  }
+
+  assert {
+    condition = (
+      length(aws_route53_zone.service) == 0 && length(aws_route53_record.service) == 0 &&
+      output.private_dns_zone_id == null
+    )
+    error_message = "Without private_dns_name no zone exists and callers fall back to the private IP."
+  }
+}
+
+run "bad_private_dns_name" {
+  command = plan
+
+  variables {
+    private_dns_name = "http://dremio"
+  }
+
+  expect_failures = [var.private_dns_name]
+}

@@ -1,5 +1,5 @@
 # Sao chép thành lab.auto.tfvars rồi sửa giá trị (file *.tfvars bị .gitignore bỏ qua).
-#   Copy-Item terraform/lab.auto.tfvars.example terraform/lab.auto.tfvars
+#   cp -n terraform/lab.auto.tfvars.example terraform/lab.auto.tfvars
 
 # Bắt buộc: ID tài khoản AWS được phép triển khai (allowed_account_ids).
 account_id = "123456789012"
@@ -38,7 +38,7 @@ account_id = "123456789012"
 # https_alb_subnet_cidr = "10.45.2.0/24"
 
 # --- Tích hợp Airbyte (peering và rule SG: xem data-platform-network/) -------------------
-# airbyte_api_url                      = "http://10.44.1.20:8000/api/public/v1"  # airbyte output airbyte_api_url
+# airbyte_api_url                      = "http://airbyte.data-platform.internal:8000/api/public/v1"  # airbyte output airbyte_api_url
 # airbyte_credentials_parameter_prefix = "/airbyte-lab/airbyte-lab/credentials" # airbyte output
 # Tùy chọn cũ, chung VPC (không dùng cùng data-platform-network):
 # existing_subnet_id                   = "subnet-0123456789abcdef0"   # tidb output subnet_id
@@ -48,3 +48,8 @@ account_id = "123456789012"
 # validation_s3_bucket_names           = ["airbyte-lab-destination-123456789012-ap-northeast-1"]
 
 # extra_tags = { Owner = "your-name" }
+
+# --- Xóa bucket khi destroy ---
+# terraform destroy tự xóa hết object (kể cả version cũ) rồi xóa bucket. Dữ liệu S3 mất vĩnh viễn;
+# đặt false nếu muốn giữ bucket còn object.
+bucket_force_destroy = true
