@@ -30,9 +30,9 @@ Nothing is deployed yet. See [docs/plan.md](docs/plan.md) for status and open it
 ## Layout
 
 ```text
-bootstrap/                  state bucket, GitHub OIDC, deploy / prod-plan / break-glass roles (once per account)
+bootstrap/                  optional GitHub OIDC, deploy / prod-plan / break-glass roles
 modules/stack/              composes network, log_bucket, kms, ecr, secrets, security_groups, rds, alb, waf, ecs_service, monitoring, budget
-environments/dev|prod/      root modules: backend.hcl.example, terraform.tfvars.example, tests/
+environments/dev|prod/      root modules: local backend.tf, terraform.tfvars.example, tests/
 environments/prod/guardrails.tf   production-only preconditions and destroy guard
 tests/mocks/                mock provider data for offline tests
 scripts/                    check-env-config, smoke-test, promote-image, rds-snapshot, dev-schedule
@@ -41,10 +41,6 @@ scripts/                    check-env-config, smoke-test, promote-image, rds-sna
 ## Quick start
 
 Metabase GitHub Actions workflows have been removed. Run checks and deployments locally with the Makefile.
-
-```bash
-cp environments/dev/backend.hcl.example environments/dev/backend.hcl
-```
 
 ```bash
 cp environments/dev/terraform.tfvars.example environments/dev/terraform.tfvars
@@ -74,13 +70,33 @@ make status ENV=dev
 
 `ENV` must be `dev` or `prod`. The first deployment needs an image in ECR first: see [docs/deployment.md](docs/deployment.md#5-first-dev-deployment).
 
-State is initialised with partial backend configuration:
+State is stored locally in each environment directory:
+
+- DEV: `environments/dev/terraform.tfstate`
+- PROD: `environments/prod/terraform.tfstate`
+
+`make init ENV=dev|prod` initializes the local backend; `backend.hcl` and an S3
+state bucket are not required. State, backups and local lock files are ignored by
+Git. Keep a secure backup of the state when moving to another machine. Local
+locking coordinates processes on the same filesystem; it does not provide a
+shared lock across separate machines.
+
+### Move an existing S3 state to local
+
+Keep the existing `.terraform/` backend metadata so Terraform can locate the old
+state. With AWS credentials that can read the old S3 state, run:
 
 ```bash
-terraform init -backend-config=backend.hcl
+make init-migrate ENV=dev
 ```
 
-State keys are `metabase/dev/terraform.tfstate` and `metabase/prod/terraform.tfstate` in an encrypted, versioned S3 bucket with native lock files (`use_lockfile = true`).
+Review the source and destination, then answer `yes` to copy the state. Repeat
+for PROD only if that environment already has remote state. Do not use
+`-reconfigure` for migration: it forgets the old backend without copying state.
+Afterward, verify with `terraform -chdir=environments/dev state list` and create a
+fresh plan before applying. Old saved plans should not be reused after migration.
+The previous S3 bucket and state objects are retained; this change does not delete
+them.
 
 ## Delete the DEV environment
 
@@ -108,8 +124,8 @@ Entering anything else or closing standard input cancels the operation.
 need before destruction. The command also removes Terraform-managed Cloudflare
 application and ACM validation records, and the DEV ECR repository and images.
 KMS keys and Secrets Manager secrets enter their configured deletion waiting
-periods. The Cloudflare zone/domain and the separately managed bootstrap state
-bucket are retained.
+periods. The Cloudflare zone/domain and separately managed bootstrap IAM resources are
+retained. Any former S3 state bucket is outside environment destruction.
 
 Both commands block `ENV=prod`. Follow the separate
 [production decommissioning procedure](docs/deployment.md#12-decommissioning-production)

@@ -88,7 +88,7 @@ Autoscaling to the maximum of 4 tasks adds 179.93 per month if sustained, bringi
 | PROD at 4 tasks sustained | ~704 |
 | DEV + PROD with DEV off-hours schedule | ~625 |
 
-Not included: the existing Route 53 hosted zone (0.50 per zone), DNS queries (alias queries to the ALB are free), data transfer out to users (the first 100 GB per month across the account is free, then about 0.114 per GB in Tokyo), Terraform state bucket (cents), CloudTrail.
+Not included: the existing Route 53 hosted zone (0.50 per zone), DNS queries (alias queries to the ALB are free), data transfer out to users (the first 100 GB per month across the account is free, then about 0.114 per GB in Tokyo), CloudTrail.
 
 ## 5. ARM64 option
 

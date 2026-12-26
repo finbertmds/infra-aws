@@ -1,6 +1,6 @@
-# Partial configuration. Initialise with:
-#   terraform init -backend-config=backend.hcl
-# Copy backend.hcl.example to backend.hcl and fill in the bucket.
+# State stays in this environment directory; no S3 backend configuration is needed.
 terraform {
-  backend "s3" {}
+  backend "local" {
+    path = "terraform.tfstate"
+  }
 }

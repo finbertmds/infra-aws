@@ -27,7 +27,7 @@ else
 unexport AWS_REGION
 endif
 
-.PHONY: help check-env init validate validate-all test scan plan apply status ecr plan-destroy destroy fmt
+.PHONY: help check-env init init-migrate validate validate-all test scan plan apply status ecr plan-destroy destroy fmt
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -40,9 +40,11 @@ check-env:
 fmt: ## Format all Terraform files
 	terraform fmt -recursive
 
-init: check-env ## terraform init with backend.hcl
-	@test -f $(DIR)/backend.hcl || { echo "Missing $(DIR)/backend.hcl. Copy backend.hcl.example and fill it in." >&2; exit 1; }
-	$(TF) init -backend-config=backend.hcl -input=false
+init: check-env ## Initialize providers and the local state backend
+	$(TF) init -input=false
+
+init-migrate: check-env ## Copy an existing backend state to local state (asks for confirmation)
+	$(TF) init -migrate-state
 
 validate: check-env ## fmt check, validate, offline tests, config checks (no AWS calls)
 	terraform fmt -check -recursive

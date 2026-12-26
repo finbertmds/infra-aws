@@ -1,13 +1,3 @@
-output "state_bucket" {
-  description = "Terraform state bucket for backend.hcl."
-  value       = aws_s3_bucket.state.id
-}
-
-output "state_kms_key_alias" {
-  description = "KMS alias for backend.hcl kms_key_id."
-  value       = aws_kms_alias.state.name
-}
-
 output "deploy_role_arns" {
   description = "Deployment role per environment; store as the AWS_DEPLOY_ROLE_ARN secret of the matching GitHub environment."
   value       = { for e, r in aws_iam_role.deploy : e => r.arn }

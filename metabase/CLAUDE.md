@@ -30,4 +30,4 @@ make scan ENV=dev          # trivy + checkov if installed
 terraform -chdir=environments/prod test
 ```
 
-`make plan/apply/status` need `backend.hcl`, `terraform.tfvars` and AWS credentials (`environments/<env>/.env` → `AWS_PROFILE`).
+`make init` uses a local backend; existing S3 directories migrate with `make init-migrate ENV=<env>`. State lives in `environments/<env>/terraform.tfstate` and must stay out of Git. `make plan/apply/status` need `terraform.tfvars` and AWS credentials (`environments/<env>/.env` → `AWS_PROFILE`).

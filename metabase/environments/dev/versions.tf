@@ -1,5 +1,5 @@
 terraform {
-  # 1.10+: S3 native state locking. 1.11+: write-only arguments for secrets.
+  # 1.11+: write-only arguments for secrets. State uses the local backend.
   required_version = ">= 1.11.0, < 2.0.0"
 
   required_providers {

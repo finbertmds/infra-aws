@@ -16,9 +16,14 @@ On macOS, install the image promotion tool with `brew install crane`, then verif
 
 Decide before the first deploy (defaults from [plan.md](plan.md#7-assumptions-and-open-decisions) apply otherwise): hostnames and hosted zone, allowed CIDRs, alarm and budget recipients, owner and cost center tags.
 
-## 2. One-time account setup (bootstrap)
+## 2. Optional account setup (bootstrap)
 
-Run once per AWS account with an administrator session.
+Environment state is local. Bootstrap creates only the optional GitHub OIDC
+provider and deployment, read-only plan and break-glass IAM roles. It creates no
+state bucket or state encryption key. Use an existing authorized AWS profile when
+these optional IAM resources are not needed.
+
+If those optional resources are needed, run once per account with an administrator session.
 
 ```bash
 cd bootstrap
@@ -29,12 +34,21 @@ terraform apply
 
 Outputs:
 
-- `state_bucket`, `state_kms_key_alias`: for `backend.hcl`.
 - `deploy_role_arns`: `metabase-dev-deploy`, `metabase-prod-deploy`.
 - `prod_plan_role_arn`: read-only role for PROD plans.
 - `breakglass_role_arn`: prod decommissioning role (only if principals were given).
 
-Then move the bootstrap state into the bucket it created: uncomment `backend "s3" {}` in `bootstrap/versions.tf`, write a `backend.hcl` with `key = "metabase/bootstrap/terraform.tfstate"`, and run `terraform init -migrate-state -backend-config=backend.hcl`.
+The bootstrap stack also keeps its state locally. Do not migrate it into S3 for this workflow.
+
+For accounts bootstrapped with the old version, `removed.tf` relinquishes the old
+state bucket, bucket settings and state KMS key with `destroy = false` on the next
+bootstrap apply. Those AWS resources and their encrypted state backups are
+preserved; a fresh bootstrap does not create them. The deploy roles lose the
+state-specific S3/KMS grants, and the plan role's `read-state` inline policy is
+removed. Review the bootstrap plan separately before applying it. Any eventual
+cleanup of the old bucket and key is a separate operation after archiving the
+state backups.
+
 
 Also in the account:
 
@@ -51,8 +65,15 @@ directly. The bootstrap OIDC roles remain defined, but no workflow uses them.
 
 ## 4. Local workflow
 
+DEV and PROD use local state files at `environments/dev/terraform.tfstate` and
+`environments/prod/terraform.tfstate`. No `backend.hcl` is needed. For a directory
+previously initialized with S3, first run `make init-migrate ENV=dev` (or `prod`)
+and confirm the state copy while retaining its `.terraform/` metadata. See the
+[local state migration procedure](../README.md#move-an-existing-s3-state-to-local).
+Keep a secure backup of state when changing machines.
+
+
 ```bash
-cp environments/dev/backend.hcl.example environments/dev/backend.hcl
 cp environments/dev/terraform.tfvars.example environments/dev/terraform.tfvars
 cp environments/dev/.env.example environments/dev/.env      # AWS_PROFILE for this environment
 ```

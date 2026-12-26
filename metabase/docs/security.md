@@ -21,14 +21,14 @@ Security controls of the Metabase deployment, what they protect against, and wha
 
 | Principal | Can do | Cannot do |
 |---|---|---|
-| `metabase-dev-deploy` (GitHub `dev` environment only) | Manage dev infrastructure; read/write `metabase/dev/*` state | Touch ARNs containing `metabase-prod`, `/metabase/prod/*` secrets, the `metabase/prod/` state prefix, or EC2 resources tagged `Environment=prod` (explicit deny) |
-| `metabase-prod-plan` (GitHub `prod-plan` environment only) | `ReadOnlyAccess`, read `metabase/prod/*` state | Write anything; read secret values (`ReadOnlyAccess` does not include `secretsmanager:GetSecretValue`) |
-| `metabase-prod-deploy` (GitHub `prod` environment, after reviewer approval) | Manage prod infrastructure; read/write `metabase/prod/*` state; pull images from `metabase-dev` | Dev resources (explicit deny); `rds:DeleteDBInstance`, `rds:DeleteDBSnapshot`, `kms:ScheduleKeyDeletion`, `kms:DisableKey`, `secretsmanager:DeleteSecret`, `ecr:DeleteRepository`, `s3:DeleteBucket`, `wafv2:DeleteWebACL` |
+| `metabase-dev-deploy` (GitHub `dev` environment only) | Manage dev infrastructure | Touch ARNs containing `metabase-prod`, `/metabase/prod/*` secrets, EC2 resources tagged `Environment=prod` (explicit deny) |
+| `metabase-prod-plan` (GitHub `prod-plan` environment only) | `ReadOnlyAccess` | Write anything; read secret values (`ReadOnlyAccess` does not include `secretsmanager:GetSecretValue`) |
+| `metabase-prod-deploy` (GitHub `prod` environment, after reviewer approval) | Manage prod infrastructure; pull images from `metabase-dev` | Dev resources (explicit deny); `rds:DeleteDBInstance`, `rds:DeleteDBSnapshot`, `kms:ScheduleKeyDeletion`, `kms:DisableKey`, `secretsmanager:DeleteSecret`, `ecr:DeleteRepository`, `s3:DeleteBucket`, `wafv2:DeleteWebACL` |
 | `metabase-prod-breakglass` | Administrator, MFA required, 1-hour sessions | Use from CI (no OIDC trust) |
 | ECS execution role | Pull images, write logs, read the two Metabase secrets, decrypt with the environment key | Anything else |
 | ECS task role | ECS Exec channels when `enable_ecs_exec` (dev) | Any AWS API otherwise |
 
-The bootstrap still defines OIDC roles, but no current workflow uses them. OIDC trust is pinned to `aud = sts.amazonaws.com` and `sub = repo:finbertmds/infra-aws:environment:<name>`. A workflow job without the matching GitHub environment cannot assume the role, and any future workflow using the `prod` environment should require reviewers.
+Bootstrap defines only optional OIDC/IAM resources; it creates no state bucket or state KMS key, and the roles have no state-specific grants. Existing state storage is relinquished without deletion through `removed.tf`. No current workflow uses the OIDC roles. OIDC trust is pinned to `aud = sts.amazonaws.com` and `sub = repo:finbertmds/infra-aws:environment:<name>`. A workflow job without the matching GitHub environment cannot assume the role, and any future workflow using the `prod` environment should require reviewers.
 
 Known limits of the single-account layout:
 
@@ -67,7 +67,7 @@ Terraform never regenerates the key (the root modules expose no input for it), b
 | SNS alerts topic | Environment CMK |
 | ECR images | Environment CMK |
 | ALB access logs and flow logs bucket | SSE-S3 (ALB log delivery requirement), TLS-only bucket policy, public access blocked, bucket owner enforced |
-| Terraform state | Dedicated state CMK, versioned bucket, TLS-only policy, public access blocked |
+| Terraform state | Local files per environment, excluded from Git; protect with filesystem permissions and secure backups. Local backend does not encrypt state or coordinate locks across machines. |
 
 ## 5. Application
 

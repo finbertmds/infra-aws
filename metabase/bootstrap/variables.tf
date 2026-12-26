@@ -1,5 +1,5 @@
 variable "project_name" {
-  description = "Project name; prefixes the bucket and role names."
+  description = "Project name; prefixes the role names."
   type        = string
   default     = "metabase"
 
@@ -10,7 +10,7 @@ variable "project_name" {
 }
 
 variable "aws_region" {
-  description = "Region of the state bucket."
+  description = "AWS region for the provider and ECR image permissions."
   type        = string
   default     = "ap-northeast-1"
 }

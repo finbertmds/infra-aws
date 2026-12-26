@@ -1,6 +1,6 @@
 # Metabase on AWS: Implementation Plan
 
-> Current deployment workflow: GitHub Actions for Metabase have been removed. Use the local workflow in [deployment.md](deployment.md); CI/CD references below describe the original plan.
+> Current deployment workflow: state is local per environment and GitHub Actions for Metabase have been removed. Use the local workflow in [deployment.md](deployment.md); CI/CD references below describe the original plan.
 
 Status: **Approved 2026-12-19 with default decisions. Phases 0–6 implemented as code; nothing deployed.** Phases 7 (bootstrap + DEV apply) and 8 (PROD) each need a separate go-ahead because they create billable resources.
 
@@ -43,7 +43,7 @@ metabase/
 ├── Makefile
 ├── .gitignore
 ├── .tflint.hcl
-├── bootstrap/                      # one root per account: state bucket, GitHub OIDC provider, deploy roles
+├── bootstrap/                      # one root per account: optional GitHub OIDC provider and deploy roles
 │   ├── main.tf  variables.tf  outputs.tf  providers.tf  versions.tf
 │   ├── terraform.tfvars.example
 │   └── .terraform.lock.hcl
@@ -60,7 +60,7 @@ metabase/
 │   ├── monitoring/     # SNS, alarms, dashboard
 │   └── budget/         # AWS Budgets monthly budget + notifications
 ├── environments/
-│   ├── dev/   main.tf variables.tf outputs.tf providers.tf versions.tf backend.tf backend.hcl.example terraform.tfvars.example .terraform.lock.hcl
+│   ├── dev/   main.tf variables.tf outputs.tf providers.tf versions.tf backend.tf terraform.tfvars.example .terraform.lock.hcl
 │   └── prod/  (same files) + guardrails.tf
 ├── scripts/
 │   ├── check-env-config.sh          # cross-checks tfvars.example keys against declared variables
@@ -88,7 +88,7 @@ Environment roots only compose modules. `environments/dev/main.tf` and `environm
 | Terraform | `required_version = ">= 1.11.0, < 2.0.0"`. 1.10 is the floor for S3 native locking; 1.11 is needed for write-only arguments used for secrets. Local version is 1.17.2. |
 | AWS provider | `~> 6.46` (matches other roots in this repo), lock file committed per root |
 | Other providers | `hashicorp/random ~> 3.7` (ephemeral `random_password`) |
-| Backend | `backend "s3" {}` partial config, `use_lockfile = true`, `encrypt = true` |
+| Backend | `backend "local" { path = "terraform.tfstate" }`, separate files per environment |
 | Isolation | Separate root modules, no workspaces |
 | Style | HashiCorp style guide; `terraform fmt -recursive`; tflint with the AWS ruleset |
 | Tags | Provider `default_tags`: `Project`, `Environment`, `ManagedBy`, `Owner`, `CostCenter` + `additional_tags` |
@@ -246,25 +246,13 @@ No secret value appears in any variable. Database password and encryption key ar
 
 | | DEV | PROD |
 |---|---|---|
-| Bucket (single account) | `metabase-tfstate-<account>-apne1` | same bucket |
-| Bucket (separate accounts) | `metabase-tfstate-<dev-account>-apne1` | `metabase-tfstate-<prod-account>-apne1` |
-| Key | `metabase/dev/terraform.tfstate` | `metabase/prod/terraform.tfstate` |
-| Lock | `metabase/dev/terraform.tfstate.tflock` | `metabase/prod/terraform.tfstate.tflock` |
+| Local file | `environments/dev/terraform.tfstate` | `environments/prod/terraform.tfstate` |
+| Lock | Local filesystem locking | Local filesystem locking |
 
-Bucket: versioning on, SSE-KMS, block public access, TLS-only policy, object lock not used (it conflicts with lock-file deletes).
-
-`backend.hcl.example`:
-
-```hcl
-bucket       = "metabase-tfstate-REPLACE_ACCOUNT_ID-apne1"
-key          = "metabase/dev/terraform.tfstate"
-region       = "ap-northeast-1"
-encrypt      = true
-use_lockfile = true
-# kms_key_id = "alias/metabase-tfstate"
-```
-
-Init: `terraform init -backend-config=backend.hcl`.
+Initialize with `make init ENV=dev|prod`. A directory previously initialized with
+S3 must first migrate its existing state with `make init-migrate ENV=dev|prod`.
+State and backups are excluded from Git; keep secure backups when moving machines.
+Bootstrap no longer creates state storage. Migration declarations relinquish an existing legacy bucket and state KMS key without deleting them.
 
 ### 5.2 Roles
 
@@ -272,12 +260,12 @@ Created by `bootstrap/` in each account:
 
 | Role | Trust | State access | Resource access |
 |---|---|---|---|
-| `metabase-dev-deploy` | GitHub OIDC, `sub = repo:finbertmds/infra-aws:environment:dev` | RW on `metabase/dev/*`; explicit deny on `metabase/prod/*` | Resources named `metabase-dev-*` or tagged `Environment=dev` |
-| `metabase-prod-deploy` | GitHub OIDC, `sub = repo:finbertmds/infra-aws:environment:prod` | RW on `metabase/prod/*` | Resources for prod; explicit deny `rds:DeleteDBInstance`, `rds:ModifyDBInstance` with deletion protection off, `kms:ScheduleKeyDeletion`, `secretsmanager:DeleteSecret` |
-| `metabase-prod-breakglass` | Named IAM principals with MFA, no OIDC | RW on `metabase/prod/*` | Decommission only; CloudTrail alert on assume |
-| `metabase-prod-plan` | GitHub OIDC, `sub = repo:finbertmds/infra-aws:environment:prod-plan` | read `metabase/prod/*` | `ReadOnlyAccess` for the PROD plan job |
+| `metabase-dev-deploy` | GitHub OIDC, `sub = repo:finbertmds/infra-aws:environment:dev` | Local file access is controlled by the OS, not IAM | Resources named `metabase-dev-*` or tagged `Environment=dev` |
+| `metabase-prod-deploy` | GitHub OIDC, `sub = repo:finbertmds/infra-aws:environment:prod` | Local file access is controlled by the OS, not IAM | Resources for prod; explicit deny `rds:DeleteDBInstance`, `rds:ModifyDBInstance` with deletion protection off, `kms:ScheduleKeyDeletion`, `secretsmanager:DeleteSecret` |
+| `metabase-prod-breakglass` | Named IAM principals with MFA, no OIDC | Local file access is controlled by the OS, not IAM | Decommission only; CloudTrail alert on assume |
+| `metabase-prod-plan` | GitHub OIDC, `sub = repo:finbertmds/infra-aws:environment:prod-plan` | Local file access is controlled by the OS, not IAM | `ReadOnlyAccess` for the PROD plan job |
 
-`bootstrap/` itself uses local state the first time, then migrates to `metabase/bootstrap/terraform.tfstate`.
+`bootstrap/` also uses local state.
 
 ## 6. Cost summary
 
@@ -355,7 +343,7 @@ The schedule resources and script check `environment == "dev"` and refuse to run
 
 ### Assumptions
 
-1. Single AWS account for both environments at first, with the isolation in section 5.2. The code supports separate accounts by changing `allowed_account_ids`, backend bucket, and bootstrap per account.
+1. Single AWS account for both environments at first, with the isolation in section 5.2. The code supports separate accounts by changing `allowed_account_ids` and running optional bootstrap per account.
 2. Metabase **OSS** edition, image `metabase/metabase:v0.66.1` (latest release, published 2026-12-16), copied into ECR by digest.
 3. An existing Route 53 public hosted zone holds the hostnames. ACM certificates are issued by Terraform with DNS validation.
 4. Access is restricted to office/VPN CIDRs. Public internet access is not expected.
@@ -400,7 +388,7 @@ Phases 1 to 6 touch only files in this repository. Phases 7 and 8 create billabl
 ## 9. Makefile
 
 ```text
-make init     ENV=dev|prod     terraform init -backend-config=backend.hcl
+make init     ENV=dev|prod     terraform init (local backend)
 make validate ENV=dev|prod     fmt -check, validate, tflint, check-env-config
 make plan     ENV=dev|prod     plan -out=tfplan-$(ENV)
 make apply    ENV=dev|prod     apply the saved tfplan-$(ENV); prod asks to type metabase-prod (and destroy-metabase-prod if anything is deleted) and snapshots RDS first

@@ -36,7 +36,7 @@ flowchart LR
   ECR[(ECR metabase-ENV<br/>immutable)] --> ECS
   ECS --> CW[CloudWatch Logs, alarms, SNS]
   LOCAL[Local Terraform / Makefile] -->|AWS profile| ROLE[Authorized deployment session]
-  ROLE --> TF[(S3 state<br/>metabase/ENV/terraform.tfstate)]
+  ROLE --> TF[(Local state<br/>environments/ENV/terraform.tfstate)]
 ```
 
 ## 2. Region
@@ -90,7 +90,7 @@ Default (decision D1): one AWS account, both environments, strong isolation. The
 
 | Concern | Single account (current) | Separate accounts |
 |---|---|---|
-| State | One bucket, keys `metabase/dev/...` and `metabase/prod/...`. The dev role is denied the prod prefix and the reverse. | One bucket per account |
+| State | Separate local files: `environments/dev/terraform.tfstate` and `environments/prod/terraform.tfstate`; local filesystem locking | Same local files, using each account's authorized AWS profile |
 | Deployment role | `metabase-dev-deploy`, `metabase-prod-deploy`, each trusted only by its GitHub environment | Same names, one per account |
 | Cross-environment access | Explicit deny on ARNs containing the other environment's prefix, on the other environment's secret path and state key, and on EC2 resources tagged with the other environment | Account boundary |
 | Network | Separate VPCs, no peering, non-overlapping CIDRs | Same |
@@ -103,7 +103,7 @@ Terraform workspaces are not used.
 
 ```text
 metabase/
-├── bootstrap/            state bucket + KMS, GitHub OIDC provider, deploy / prod-plan / break-glass roles
+├── bootstrap/            optional GitHub OIDC provider, deploy / prod-plan / break-glass roles
 ├── modules/
 │   ├── stack/            composes every module below; the only module the environments call
 │   ├── network/          VPC, 3 tiers x 2 AZ, NAT, S3 gateway endpoint, optional interface endpoints, flow logs

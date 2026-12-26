@@ -12,5 +12,4 @@ crash.*.log
 .env.*
 
 !*.tfvars.example
-!backend.hcl.example
 !.env.example

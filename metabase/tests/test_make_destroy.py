@@ -1,4 +1,4 @@
-"""Check destruction safeguards with a fake Terraform CLI; never contact AWS."""
+"""Check Makefile initialization and destruction with a fake Terraform CLI."""
 
 import json
 import os
@@ -50,6 +50,17 @@ class MakeDestroyTests(unittest.TestCase):
 
     def calls(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
+
+    def test_local_init_needs_no_backend_config_or_tfvars(self):
+        (self.dev / "terraform.tfvars").unlink()
+        result = self.run_make(target="init")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), [["init", "-input=false"]])
+
+    def test_migration_copies_state_and_keeps_interactive_confirmation(self):
+        result = self.run_make(target="init-migrate")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), [["init", "-migrate-state"]])
 
     def test_preview_never_applies(self):
         result = self.run_make(target="plan-destroy")
