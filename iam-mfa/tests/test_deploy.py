@@ -11,8 +11,8 @@ SCRIPT = Path(__file__).resolve().parents[1] / "deploy.sh"
 
 class DeploymentTests(unittest.TestCase):
     def run_step(
-        self, confirmation, account="450114866570", plan="FREE",
-        target="450114866570", step="create-group",
+        self, confirmation, account="123456789012", plan="FREE",
+        target="123456789012", step="create-group",
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

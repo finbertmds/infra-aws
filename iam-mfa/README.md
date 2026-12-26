@@ -18,7 +18,7 @@ Kiểm tra profile và tài khoản bằng bước chỉ đọc:
 
 ```bash
 profile=default
-account=450114866570  # Thay bằng account ID đích
+account=123456789012  # Thay bằng account ID đích
 bash iam/deploy.sh "$profile" preflight "account=$account"
 ```
 
