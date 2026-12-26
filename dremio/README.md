@@ -293,7 +293,15 @@ python3 scripts/lab.py stop
 terraform -chdir=terraform destroy -auto-approve
 ```
 
-`destroy` xóa ổ dữ liệu (metadata, admin, source). Giữ lại: đặt `data_volume_final_snapshot = true` và `apply` trước khi destroy, hoặc snapshot thủ công ([docs/troubleshooting.md](docs/troubleshooting.md#snapshot-và-khôi-phục-dữ-liệu)). Tham số phiên `/dremio-lab/<name>/session` do CLI tạo; xóa thủ công nếu muốn.
+`destroy` xóa ổ dữ liệu (metadata, admin, source). Giữ lại: đặt `data_volume_final_snapshot = true` và `apply` trước khi destroy, hoặc snapshot thủ công ([docs/troubleshooting.md](docs/troubleshooting.md#snapshot-và-khôi-phục-dữ-liệu)).
+
+Sau khi destroy xong, xóa các tham số SSM còn sót (`/dremio-lab/<name>/session` và `lock`). Lệnh liệt kê, yêu cầu gõ tên lab để xác nhận, và từ chối nếu EC2 hoặc ổ EBS của lab còn tồn tại. **Không khôi phục được**; hai tham số này không chứa mật khẩu.
+
+```bash
+python3 scripts/lab.py purge-parameters
+```
+
+Chỉ xem, không xóa: thêm `--dry-run`.
 
 ## Kiểm tra cục bộ (không gọi AWS)
 

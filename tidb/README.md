@@ -271,4 +271,12 @@ Dừng cụm, snapshot nếu cần giữ dữ liệu, rồi:
 terraform -chdir=terraform destroy -auto-approve
 ```
 
-Xóa schedule group cũng xóa mọi lịch phiên còn lại trong group. Hai tham số `/tidb-lab/<name>/session` và `/tidb-lab/<name>/lock` do script tạo, cần xóa thủ công nếu không dùng nữa.
+Xóa schedule group cũng xóa mọi lịch phiên còn lại trong group.
+
+Sau khi destroy xong, xóa các tham số SSM còn sót (`/tidb-lab/<name>/session` và `lock`). Lệnh liệt kê, yêu cầu gõ tên lab để xác nhận, và từ chối nếu EC2 hoặc ổ EBS của lab còn tồn tại. **Không khôi phục được**; hai tham số này không chứa mật khẩu.
+
+```bash
+python3 scripts/lab.py purge-parameters
+```
+
+Chỉ xem, không xóa: thêm `--dry-run`.

@@ -149,8 +149,8 @@ python3 scripts/lab.py stop
 terraform -chdir=terraform destroy -auto-approve
 ```
 
-Snapshot thủ công không bị Terraform xóa. Tham số SSM `/dremio-lab/<name>/session` do CLI tạo, xóa thủ công nếu muốn:
+Snapshot thủ công không bị Terraform xóa. Tham số SSM `/dremio-lab/<name>/*` do CLI tạo, xóa sau khi destroy:
 
 ```bash
-aws ssm delete-parameter --region <region> --name /dremio-lab/dremio-lab/session
+python3 scripts/lab.py purge-parameters
 ```

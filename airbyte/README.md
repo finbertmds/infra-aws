@@ -182,7 +182,15 @@ python3 scripts/lab.py stop
 terraform -chdir=terraform destroy -auto-approve
 ```
 
-Destroy xóa ổ dữ liệu (metadata DB, connection). Giữ lại: `data_volume_final_snapshot = true` + apply trước. Tham số SSM `/airbyte-lab/<name>/*` do node/CLI tạo, xóa thủ công.
+Destroy xóa ổ dữ liệu (metadata DB, connection). Giữ lại: `data_volume_final_snapshot = true` + apply trước.
+
+Sau khi destroy xong, xóa các tham số SSM còn sót (`/airbyte-lab/<name>/*`: credential, phiên, khóa). Lệnh liệt kê, yêu cầu gõ tên lab để xác nhận, và từ chối nếu EC2 hoặc ổ EBS của lab còn tồn tại. **Không khôi phục được**; bỏ qua nếu còn định dựng lại từ snapshot.
+
+```bash
+python3 scripts/lab.py purge-parameters
+```
+
+Chỉ xem, không xóa: thêm `--dry-run`.
 
 ## Kiểm tra chi phí sau khi stop
 

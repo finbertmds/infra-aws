@@ -1,4 +1,4 @@
-"""Command-line dispatch. Subcommands are registered by lifecycle.py and ops.py."""
+"""Command-line dispatch. Subcommands are registered by lifecycle.py, ops.py and purge.py."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import argparse
 import sys
 from typing import List, Optional
 
-from . import common, lifecycle, ops
+from . import common, lifecycle, ops, purge
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,6 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.required = True
     lifecycle.register(sub)
     ops.register(sub)
+    purge.register(sub)
     return parser
 
 
@@ -29,7 +30,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        cfg = common.load_config(args.config)
+        # purge-parameters runs after destroy, when lab_config no longer exists.
+        loader = getattr(args, "load_config", None)
+        cfg = loader(args) if loader else common.load_config(args.config)
         if getattr(args, "mutates", False):
             common.verify_account(cfg)
         return int(args.func(cfg, args) or 0)

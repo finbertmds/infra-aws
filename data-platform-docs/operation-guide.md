@@ -67,12 +67,20 @@ Chỉ chạy lệnh đọc secret trên máy của bạn, không dán kết qu�
 
 ## Dọn dẹp tham số SSM
 
-Sau khi destroy một stack, tham số do node/CLI tạo vẫn còn:
+`terraform destroy` không xóa các tham số do node và `lab.py` tạo lúc chạy, vì chúng cố ý không nằm trong state (để mật khẩu không lọt vào `terraform.tfstate`). Sau khi destroy, chạy trong từng stack:
 
 ```bash
-aws ssm get-parameters-by-path --path /airbyte-lab/airbyte-lab --recursive --query "Parameters[].Name"
+for s in airflow dremio airbyte tidb; do (cd "$s" && python3 scripts/lab.py purge-parameters); done
 ```
 
-```bash
-aws ssm delete-parameters --names "/airbyte-lab/airbyte-lab/session"
-```
+| Stack | Bị xóa |
+|---|---|
+| Airbyte | `/airbyte-lab/<name>/credentials/*` (email, mật khẩu, client-id, client-secret), `session`, `lock` |
+| Airflow | `/airflow-lab/<name>/secrets/*` (Fernet key, JWT, API key, mật khẩu Postgres/admin), `session`, `lock` |
+| TiDB, Dremio | `session`, `lock` |
+
+- Lệnh liệt kê tham số rồi yêu cầu gõ tên lab. `--dry-run` chỉ xem; `--yes` bỏ qua câu hỏi. Xóa rồi **không khôi phục được**.
+- Lệnh từ chối chạy khi EC2 hoặc ổ EBS mang tag của lab còn tồn tại, tức là destroy chưa xong.
+- Tên, region và account đọc từ `terraform/*.auto.tfvars`, vì output Terraform không còn sau destroy. Nếu tfvars đã đổi so với lúc deploy, truyền `--name`, `--region`, `--account-id`.
+- Giữ lại tham số nếu định dựng Airflow từ snapshot: đó là bản sao dự phòng của Fernet key.
+- Cần quyền `ec2:DescribeInstances`, `ec2:DescribeVolumes`, `ssm:GetParametersByPath`, `ssm:DeleteParameters`. `operator_policy_json` không có đủ các quyền này; dùng danh tính đã chạy `terraform destroy`.

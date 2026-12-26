@@ -166,6 +166,12 @@ for s in airflow dremio airbyte; do (cd "$s" && { python3 scripts/lab.py stop; t
 (cd tidb && { python3 scripts/lab.py stop; terraform -chdir=terraform destroy -auto-approve; })
 ```
 
+Cuối cùng, xóa các tham số SSM mà destroy để lại (có hỏi xác nhận từng stack, không khôi phục được; chi tiết và khi nào nên giữ: [operation-guide.md](operation-guide.md#dọn-dẹp-tham-số-ssm)):
+
+```bash
+for s in airflow dremio airbyte tidb; do (cd "$s" && python3 scripts/lab.py purge-parameters); done
+```
+
 ### Destroy dừng giữa chừng với lỗi `BucketNotEmpty`
 
 Cờ `bucket_force_destroy` có trong tfvars nhưng chưa được apply: destroy dùng giá trị trong state, không đọc giá trị mới. Làm trống bucket rồi destroy lại (dữ liệu mất vĩnh viễn). Ví dụ với `airbyte`; `airflow` và `dremio` tương tự:
@@ -184,4 +190,4 @@ terraform -chdir=airbyte/terraform destroy -auto-approve
 
 Lệnh đầu chỉ được sửa `force_destroy` (0 to add, 0 to destroy). Bucket log ALB làm trống bằng CLI, vì target vào nó kéo theo EC2.
 
-Bỏ qua stack chưa deploy: lệnh bật cờ sẽ tạo mới bucket ở stack đó. Stack bật HTTPS cần `CLOUDFLARE_API_TOKEN` cho các lệnh trên. Tham số SSM do node tạo (`/airbyte-lab/...`, `/airflow-lab/...`) không thuộc state, xóa thủ công nếu muốn ([operation-guide.md](operation-guide.md#dọn-dẹp-tham-số-ssm)).
+Bỏ qua stack chưa deploy: lệnh bật cờ sẽ tạo mới bucket ở stack đó. Stack bật HTTPS cần `CLOUDFLARE_API_TOKEN` cho các lệnh trên. Tham số SSM do node tạo (`/airbyte-lab/...`, `/airflow-lab/...`) không thuộc state, xóa bằng `lab.py purge-parameters` ([operation-guide.md](operation-guide.md#dọn-dẹp-tham-số-ssm)).
