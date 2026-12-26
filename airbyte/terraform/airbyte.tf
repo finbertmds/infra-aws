@@ -7,41 +7,18 @@
 #     run by `python3 scripts/lab.py configure` after a Terraform change.
 
 locals {
-  # Helm values passed to `abctl local install --values` (chart V2 keys, read
-  # from the airbyte 2.1.1 chart values.yaml and the Airbyte storage docs).
-  airbyte_values = merge(
-    {
-      global = merge(
-        {
-          edition = "community"
-          auth    = { enabled = true }
-        },
-        var.use_s3_storage ? {
-          storage = {
-            type = "s3"
-            bucket = {
-              log             = aws_s3_bucket.lab["state_logs"].bucket
-              state           = aws_s3_bucket.lab["state_logs"].bucket
-              workloadOutput  = aws_s3_bucket.lab["state_logs"].bucket
-              auditLogging    = aws_s3_bucket.lab["state_logs"].bucket
-              activityPayload = aws_s3_bucket.lab["state_logs"].bucket
-            }
-            s3 = {
-              region             = var.region
-              authenticationType = "instanceProfile"
-            }
-          }
-          } : {
-          # Bundled MinIO: the 2.1.x chart still points at minio/minio; the Airbyte
-          # docs tell installs before 2.3 to use the airbyte/minio repository.
-        },
-      )
-      worker = {
-        maxSyncWorkers = tostring(var.max_sync_workers)
-      }
-    },
-    var.use_s3_storage ? {} : { minio = { image = { repository = "airbyte/minio" } } },
-  )
+  # Helm values passed to `abctl local install --values` (chart V2 keys). Edit
+  # templates/values.yml.tftpl before the first apply to change them; invalid
+  # YAML fails the plan. User values take precedence over abctl's own defaults.
+  airbyte_values_yaml = templatefile("${path.module}/templates/values.yml.tftpl", {
+    auth_enabled     = var.auth_enabled
+    public_url       = var.enable_public_https ? "https://${var.https_domain_name}" : ""
+    use_s3_storage   = var.use_s3_storage
+    storage_bucket   = aws_s3_bucket.lab["state_logs"].bucket
+    region           = var.region
+    max_sync_workers = var.max_sync_workers
+  })
+  airbyte_values = yamldecode(local.airbyte_values_yaml)
 
   bootstrap_vars = {
     node_key           = local.node_key
@@ -56,6 +33,7 @@ locals {
     sync_drain_seconds = tostring(var.sync_drain_seconds)
     stop_timeout       = tostring(var.airbyte_stop_timeout_seconds)
     credentials_prefix = local.credentials_parameter_prefix
+    admin_email        = var.admin_email == null ? "" : var.admin_email
     guard_minutes      = var.first_boot_guard ? tostring(var.session_duration_minutes) : "0"
     values_yaml        = yamlencode(local.airbyte_values)
     services_script    = trimspace(file("${path.module}/../scripts/remote/airbyte-lab-services.sh"))
@@ -103,6 +81,26 @@ resource "aws_ssm_document" "configure" {
     precondition {
       condition     = length(local.configure_command) < 60000
       error_message = "Rendered bootstrap is too large for an SSM document (64 KB limit)."
+    }
+
+    precondition {
+      condition     = !var.enable_public_https || var.admin_email != null
+      error_message = "enable_public_https needs admin_email: the public ALB blocks the unauthenticated setup endpoint, so the node must complete the setup."
+    }
+
+    precondition {
+      condition     = !var.enable_public_https || var.airbyte_ingress_host == null
+      error_message = "enable_public_https needs airbyte_ingress_host = null: with a host filter the ingress answers 404 to the public hostname and to ALB health checks. Without it every host name and the private IP are accepted."
+    }
+
+    # Reads the rendered values, so editing values.yml.tftpl is covered too.
+    precondition {
+      condition = (
+        !var.enable_public_https ||
+        tostring(try(local.airbyte_values.global.auth.enabled, false)) == "true" ||
+        alltrue([for c in var.https_allowed_ipv4_cidrs : !endswith(c, "/0")])
+      )
+      error_message = "Airbyte auth is disabled: refusing to publish it to the whole Internet. Set auth_enabled = true or restrict https_allowed_ipv4_cidrs."
     }
   }
 }

@@ -1,0 +1,12 @@
+# Gộp các dòng này vào terraform/lab.auto.tfvars hiện tại. Xem ../docs/public-https.md.
+# Token Cloudflare chỉ đặt trong biến môi trường CLOUDFLARE_API_TOKEN.
+admin_email          = "admin@example.com"
+enable_public_https  = true
+https_domain_name    = "airbyte.finbert.ngo"
+cloudflare_zone_name = "finbert.ngo"
+
+# Subnet trống trong VPC lab, khác subnet node 10.44.1.0/24. Đổi nếu dùng VPC khác.
+https_alb_subnet_cidr = "10.44.2.0/24"
+
+# Mặc định mở cho Internet. Nên giới hạn IP văn phòng/nhà:
+# https_allowed_ipv4_cidrs = ["203.0.113.10/32"]

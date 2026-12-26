@@ -21,7 +21,7 @@ Chi tiết: [../data-platform-docs/requirements-traceability.md §2](../data-pla
 | Cấu trúc | terraform/, scripts/lab.py, remote/, tests/, docs/ | giống | giống | giống + dags/ | Reuse |
 | Terraform / provider | ≥1.14 / aws 6.46.0 | giống | giống | giống | Reuse |
 | State | local | local riêng | local riêng | local riêng | Reuse (không chung state) |
-| Region | ap-southeast-2 | ap-southeast-2 | ap-southeast-2 | ap-southeast-2 | Reuse |
+| Region | ap-northeast-1 (Tokyo) | ap-southeast-2 | ap-northeast-1 (Tokyo) | ap-northeast-1 (Tokyo) | Dremio cần cấu hình cùng region khi tích hợp |
 | Tag | Project, ManagedBy, TidbLabCluster | + SubSystem, Environment, DremioLabCluster | AirbyteLabCluster | AirflowLabCluster | Modify (tag riêng cho IAM) |
 | VPC | 10.42/16, public subnet, IGW, không NAT | 10.43/16 + S3 GW endpoint, subnet có sẵn | 10.44/16, như Dremio | 10.45/16, như Dremio | Reuse pattern Dremio |
 | SG | self-ref cổng TiDB | không ingress; rule vào SG TiDB | không ingress; rule 4000 vào SG TiDB | không ingress; rule vào SG Airbyte/TiDB/Dremio | Reuse pattern “consumer thêm rule” |
@@ -156,6 +156,6 @@ airbyte/
 
 ## 23. Assumptions và open questions
 
-Assumptions: ap-southeast-2; chart 2.1.1 (cùng minor DEV); 1 node m6i.xlarge; Postgres nội bộ thay RDS; S3 storage instanceProfile; `maxSyncWorkers=2`; Airflow là bộ lập lịch duy nhất.
+Assumptions: ap-northeast-1; chart 2.1.1 (cùng minor DEV); 1 node m6i.xlarge; Postgres nội bộ thay RDS; S3 storage instanceProfile; `maxSyncWorkers=2`; Airflow là bộ lập lịch duy nhất.
 
 Open questions: connector đích TiDB DEV đang dùng là gì; sync mode/CDC/tần suất thật; dữ liệu nguồn thật (SaaS/RDBMS nào); có cần nâng lên chart mới nhất (2.6.1) không; có cần RDS ngoài như thiết kế.

@@ -24,7 +24,7 @@ Không dùng data source `aws_iam_policy_document`; viết policy bằng `jsonen
 | Tên | Kiểu / ý nghĩa |
 |---|---|
 | `var.account_id` | string, 12 chữ số |
-| `var.region` | string, mặc định `ap-southeast-2` |
+| `var.region` | string, mặc định `ap-northeast-1` |
 | `var.name` | string, mặc định `tidb-lab`; tiền tố tên tài nguyên; `^[a-z][a-z0-9-]{2,20}$` |
 | `var.roles` | `map(object)` theo vai trò `pd`, `tikv`, `tidb`, `tiflash`, `tiproxy` (xem bên dưới) |
 | `local.name` | `var.name` |
@@ -72,7 +72,7 @@ tiproxy = { count = 0, instance_type = "t3.medium", root_volume_gb = 20, data_vo
 {
   "schema_version": 1,
   "account_id": "123456789012",
-  "region": "ap-southeast-2",
+  "region": "ap-northeast-1",
   "name": "tidb-lab",
   "tidb_version": "v8.5.0",
   "tiup_cluster_name": "tidb-lab",

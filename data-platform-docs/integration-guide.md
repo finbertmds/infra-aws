@@ -1,6 +1,6 @@
 # Hướng dẫn kiểm chứng end-to-end: Airflow → Airbyte → TiDB/S3 → Dremio
 
-Mục tiêu (theo HLD §8.1 bước 5, 11, 12 và luồng DEV đã test “TiDB → CSV (S3)”): Airflow trigger một sync Airbyte đọc bảng TiDB, ghi CSV vào bucket destination, Airflow kiểm tra file đã xuất hiện, Dremio đọc được file đó. Giả định đã triển khai theo [deployment-guide.md](deployment-guide.md) và bốn stack đang chạy. Lệnh PowerShell, chạy từ gốc `infra-aws`.
+Mục tiêu (theo HLD §8.1 bước 5, 11, 12 và luồng DEV đã test “TiDB → CSV (S3)”): Airflow trigger một sync Airbyte đọc bảng TiDB, ghi CSV vào bucket destination, Airflow kiểm tra file đã xuất hiện, Dremio đọc được file đó. Giả định đã triển khai theo [deployment-guide.md](deployment-guide.md) và bốn stack đang chạy. Lệnh zsh/bash, chạy từ gốc `infra-aws`; mỗi tunnel chiếm một terminal riêng.
 
 ## 1. Dữ liệu mẫu trên TiDB lab
 
@@ -16,8 +16,8 @@ GRANT SELECT ON lab.* TO 'airbyte'@'10.42.%';
 
 ## 2. Airbyte: source, destination, connection
 
-```powershell
-Push-Location airbyte; python scripts/lab.py tunnel
+```bash
+(cd airbyte && python3 scripts/lab.py tunnel)
 ```
 
 Đăng nhập `http://localhost:8000` (mật khẩu: [operation-guide.md](operation-guide.md#credential)). Chi tiết từng màn hình: [../airbyte/docs/connectors.md](../airbyte/docs/connectors.md).
@@ -29,8 +29,8 @@ Push-Location airbyte; python scripts/lab.py tunnel
 
 ## 3. Airflow: biến và chạy DAG
 
-```powershell
-Push-Location airflow; python scripts/lab.py tunnel
+```bash
+(cd airflow && python3 scripts/lab.py tunnel)
 ```
 
 Đăng nhập `http://localhost:8080` (user `admin`). Admin → Variables:
@@ -49,13 +49,13 @@ Unpause và trigger DAG `airbyte_sync`. Kỳ vọng: `check_airbyte` ✓ → `tr
 - Airbyte UI → Connection → Job history: job cùng ID với XCom của `trigger_sync`; log sync.
 - S3:
 
-```powershell
+```bash
 aws s3 ls "s3://$(terraform -chdir=airbyte/terraform output -raw destination_bucket_name)/tidb/" --recursive
 ```
 
 - Log task Airflow trên S3:
 
-```powershell
+```bash
 aws s3 ls "s3://$(terraform -chdir=airflow/terraform output -raw logs_bucket_name)/logs/dag_id=airbyte_sync/" --recursive
 ```
 
@@ -71,4 +71,4 @@ Dremio cần quyền đọc bucket destination: thêm tên bucket vào `s3_read_
 | Thiếu Connection ID | Xóa Variable, trigger | `trigger_sync` fail ngay với hướng dẫn |
 | Sai credential | Đổi mật khẩu Airbyte (`abctl local credentials --password`) không cập nhật client → hoặc sửa SSM sai | `check_airbyte` fail (401) |
 | Hết thời gian | Đặt timeout sensor nhỏ (sửa DAG) với sync dài | Sensor fail, callback hủy job |
-| Airbyte tắt | `python scripts/lab.py stop` trong airbyte giữa chừng | Sensor fail; lần sau tái sử dụng/khởi chạy lại |
+| Airbyte tắt | `python3 scripts/lab.py stop` trong airbyte giữa chừng | Sensor fail; lần sau tái sử dụng/khởi chạy lại |

@@ -5,7 +5,7 @@ mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available
     values = {
-      names = ["ap-southeast-2a"]
+      names = ["ap-northeast-1a"]
     }
   }
 
@@ -51,8 +51,8 @@ run "bootstrap_and_compose_configuration" {
     condition = (
       strcontains(local.compose_env, "AIRFLOW_LAB_BASE_IMAGE=apache/airflow:3.2.2-python3.12@sha256:bbe58e3204d550ab98dbf738a42c0e6663c455357ecd0e2d1440ef9cb6a75f00") &&
       strcontains(local.compose_env, "AIRFLOW_LAB_CONSTRAINTS_URL=https://raw.githubusercontent.com/apache/airflow/constraints-3.2.2/constraints-3.12.txt") &&
-      strcontains(local.compose_env, "AIRFLOW_LAB_REMOTE_BASE_LOG_FOLDER=s3://airflow-lab-logs-123456789012-ap-southeast-2/logs") &&
-      strcontains(local.compose_env, "AIRFLOW_LAB_DAGS_BUCKET=airflow-lab-dags-123456789012-ap-southeast-2") &&
+      strcontains(local.compose_env, "AIRFLOW_LAB_REMOTE_BASE_LOG_FOLDER=s3://airflow-lab-logs-123456789012-ap-northeast-1/logs") &&
+      strcontains(local.compose_env, "AIRFLOW_LAB_DAGS_BUCKET=airflow-lab-dags-123456789012-ap-northeast-1") &&
       strcontains(local.compose_env, "AIRFLOW_LAB_AIRBYTE_API_URL=\n") &&
       endswith(local.compose_env, "AIRFLOW_LAB_AIRBYTE_CREDENTIALS_PREFIX=")
     )
@@ -123,7 +123,7 @@ run "lifecycle_and_operator_policy" {
   }
 
   assert {
-    condition     = one([for st in jsondecode(output.operator_policy_json).Statement : st.Resource if st.Sid == "ReadAirflowAdminPassword"]) == "arn:aws:ssm:ap-southeast-2:123456789012:parameter/airflow-lab/airflow-lab/secrets/admin-password"
+    condition     = one([for st in jsondecode(output.operator_policy_json).Statement : st.Resource if st.Sid == "ReadAirflowAdminPassword"]) == "arn:aws:ssm:ap-northeast-1:123456789012:parameter/airflow-lab/airflow-lab/secrets/admin-password"
     error_message = "Operators may read the admin password only (not the Fernet key or DB password)."
   }
 

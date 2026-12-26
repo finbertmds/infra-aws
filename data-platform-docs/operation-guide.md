@@ -1,15 +1,15 @@
 # Hướng dẫn vận hành tích hợp
 
-Mỗi stack có cùng bộ lệnh (chạy trong thư mục stack, PowerShell):
+Mỗi stack có cùng bộ lệnh (chạy trong thư mục stack, zsh/bash):
 
 | Việc | Lệnh |
 |---|---|
-| Bật (lịch tự tắt được đặt trước) | `python scripts/lab.py start` |
-| Tắt | `python scripts/lab.py stop` |
-| Trạng thái | `python scripts/lab.py status` (Airbyte/Airflow/Dremio: thêm `--health`) |
-| UI | `python scripts/lab.py tunnel` |
-| Log | `python scripts/lab.py logs` (Airbyte/Airflow/Dremio) |
-| Áp thay đổi Terraform lên node | `python scripts/lab.py configure` (Airbyte/Airflow/Dremio) |
+| Bật (lịch tự tắt được đặt trước) | `python3 scripts/lab.py start` |
+| Tắt | `python3 scripts/lab.py stop` |
+| Trạng thái | `python3 scripts/lab.py status` (Airbyte/Airflow/Dremio: thêm `--health`) |
+| UI | `python3 scripts/lab.py tunnel` |
+| Log | `python3 scripts/lab.py logs` (Airbyte/Airflow/Dremio) |
+| Áp thay đổi Terraform lên node | `python3 scripts/lab.py configure` (Airbyte/Airflow/Dremio) |
 
 ## Thứ tự start/stop
 
@@ -20,12 +20,12 @@ Mỗi stack có cùng bộ lệnh (chạy trong thư mục stack, PowerShell):
 | 3 | Dremio | Chỉ khi cần truy vấn | Dremio | Không phụ thuộc ai |
 | 4 | Airflow | Sau cùng | TiDB | Sau cùng, khi không còn sync ghi vào |
 
-```powershell
-foreach ($s in "tidb", "airbyte", "dremio", "airflow") { Push-Location $s; python scripts/lab.py start; Pop-Location }
+```bash
+for s in tidb airbyte dremio airflow; do (cd "$s" && python3 scripts/lab.py start); done
 ```
 
-```powershell
-foreach ($s in "airflow", "airbyte", "dremio", "tidb") { Push-Location $s; python scripts/lab.py stop; Pop-Location }
+```bash
+for s in airflow airbyte dremio tidb; do (cd "$s" && python3 scripts/lab.py stop); done
 ```
 
 Không stack nào tự bật/tắt stack khác (yêu cầu nhiệm vụ). Lệnh trên chỉ là vòng lặp tiện dụng.
@@ -48,7 +48,7 @@ Sau `terraform apply`, mỗi node tự `shutdown -h` sau 240 phút nếu chưa t
 
 ## Credential
 
-| Bí mật | Ở đâu | Lấy (PowerShell) |
+| Bí mật | Ở đâu | Lấy (zsh/bash) |
 |---|---|---|
 | Airbyte admin (email, password) | SSM SecureString `/airbyte-lab/<name>/credentials/password` (do node ghi) | `aws ssm get-parameter --name /airbyte-lab/airbyte-lab/credentials/password --with-decryption --query Parameter.Value --output text` |
 | Airbyte API client | `/airbyte-lab/<name>/credentials/client-id`, `client-secret` | như trên |
@@ -69,10 +69,10 @@ Chỉ chạy lệnh đọc secret trên máy của bạn, không dán kết qu�
 
 Sau khi destroy một stack, tham số do node/CLI tạo vẫn còn:
 
-```powershell
+```bash
 aws ssm get-parameters-by-path --path /airbyte-lab/airbyte-lab --recursive --query "Parameters[].Name"
 ```
 
-```powershell
+```bash
 aws ssm delete-parameters --names "/airbyte-lab/airbyte-lab/session"
 ```

@@ -36,8 +36,8 @@ Log:
 ## 3. Recovery procedure
 
 1. **Rerun một file** (sau khi sửa nguyên nhân):
-   ```powershell
-   aws stepfunctions start-execution --state-machine-arn <arn> --input file://rerun.json
+   ```bash
+   aws stepfunctions start-execution --state-machine-arn "<arn>" --input file://rerun.json
    ```
    `rerun.json`:
    ```json
@@ -56,11 +56,11 @@ Log:
 
 1. Viết `src/config/datasets/<dataset>.json` (copy từ dataset gần giống nhất).
 2. Thêm DDL bảng đích `sql/ddl/0x0_<dataset>.sql`, gồm các cột metadata (xem 05 §4).
-3. `.\scripts\generate-sample-data.ps1` (chạy `render_sql`) để sinh `sql/staging/stg_<table>.sql` và `sql/merge/<dataset>.sql`.
+3. `./scripts/generate-sample-data.sh` (chạy `render_sql`) để sinh `sql/staging/stg_<table>.sql` và `sql/merge/<dataset>.sql`.
 4. Thêm sample và expected vào `sample_data/<dataset>/`, kèm test trong `tests/unit/test_datasets.py`.
 5. Nếu có rule không biểu diễn được bằng config → viết plugin `src/etl_framework/custom/<name>.py` (`row_hook`, `post_publish`).
 6. Chạy DDL trên TiDB (migrator), rồi cấp quyền cho `etl_loader_role`.
-7. `.\scripts\deploy.ps1 -Environment dev`: Terraform tự tạo job, trigger và IAM prefix.
+7. `./scripts/deploy.sh --environment dev`: Terraform tự tạo job, trigger và IAM prefix.
 
 ## 5. Vận hành định kỳ
 

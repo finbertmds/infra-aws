@@ -20,7 +20,7 @@ Tạo Terraform trong một folder mới để triển khai TiDB lab trên AWS, 
 
 - VPC riêng cho lab đã được chọn. Đề xuất triển khai public subnet, các node giao tiếp qua private IP; SSM phục vụ quản trị, không mở database ra Internet và không dựng NAT Gateway.
 
-- Region đề xuất mặc định ap-southeast-2, có thể đổi qua biến Terraform. Mặc định đề xuất đặt các node trong cùng một AZ để tiết kiệm chi phí lab.
+- Region đề xuất mặc định ap-northeast-1, có thể đổi qua biến Terraform. Mặc định đề xuất đặt các node trong cùng một AZ để tiết kiệm chi phí lab.
 
 # Thiết kế đề xuất để duyệt
 

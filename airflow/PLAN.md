@@ -134,6 +134,6 @@ airflow/
 
 ## 23. Assumptions và open questions
 
-Assumptions: ap-southeast-2; Airflow 3.2.2; CeleryExecutor 1 worker; FAB auth; Postgres container; DAG chỉ điều phối Airbyte; Airflow là bộ lập lịch duy nhất của sync.
+Assumptions: ap-northeast-1; Airflow 3.2.2; CeleryExecutor 1 worker; FAB auth; Postgres container; DAG chỉ điều phối Airbyte; Airflow là bộ lập lịch duy nhất của sync.
 
 Open questions: DAG thật của DEV (tên, lịch, số task — cost sheet ghi “40 task ~30 phút/task”); có cần SimpleAuthManager như DEV; có cần SSO/OIDC; Airflow có cần truy vấn TiDB/Dremio trực tiếp; chính sách retry/SLA của pipeline.

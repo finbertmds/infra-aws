@@ -1,5 +1,7 @@
 # Chi phí — Airbyte lab
 
+> Region triển khai mặc định đã đổi sang Tokyo (`ap-northeast-1`). Bảng dưới giữ giá tham khảo Sydney, chưa cập nhật giá Tokyo; không dùng làm dự toán Tokyo.
+
 Region ap-southeast-2, USD, on-demand, giá 2026-12-17. Nguồn, công thức và tổng toàn hệ thống: [../../data-platform-docs/cost-estimation.md](../../data-platform-docs/cost-estimation.md).
 
 | Resource | Specification | Đơn giá | 4h × 20 ngày | 8h × 20 ngày | 24/7 | Stopped |
@@ -13,4 +15,6 @@ Region ap-southeast-2, USD, on-demand, giá 2026-12-17. Nguồn, công thức v�
 
 Cấu hình `low-resource` (m6i.large, $0.12/giờ): 4h × 20 ngày ≈ $23.2. File chi phí gốc (production, EKS + RDS + ALB + CloudFront/WAF, 24/7): $598.59/tháng.
 
-Không phát sinh: NAT Gateway, ALB, EKS, RDS, CloudWatch Logs, Secrets Manager, KMS CMK (stack không tạo). Snapshot nếu dùng: $0.055/GB-tháng.
+Tùy chọn HTTPS public (`enable_public_https`) thêm ALB theo giờ/LCU và public IPv4, tính phí cả khi EC2 stopped; chưa có trong bảng.
+
+Không phát sinh ở cấu hình mặc định: NAT Gateway, ALB, EKS, RDS, CloudWatch Logs, Secrets Manager, KMS CMK (stack không tạo). Snapshot nếu dùng: $0.055/GB-tháng.

@@ -12,12 +12,12 @@ variable "account_id" {
 variable "region" {
   description = "AWS region for every lab resource."
   type        = string
-  default     = "ap-southeast-2"
+  default     = "ap-northeast-1"
   nullable    = false
 
   validation {
     condition     = can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]$", var.region))
-    error_message = "Enter a valid AWS region name, for example ap-southeast-2."
+    error_message = "Enter a valid AWS region name, for example ap-northeast-1."
   }
 }
 
@@ -102,7 +102,7 @@ variable "availability_zone" {
 
   validation {
     condition     = var.availability_zone == null || can(regex("^[a-z]{2}(-[a-z]+)+-[0-9][a-z]$", var.availability_zone))
-    error_message = "Enter a valid Availability Zone name, for example ap-southeast-2a, or leave it null."
+    error_message = "Enter a valid Availability Zone name, for example ap-northeast-1a, or leave it null."
   }
 }
 

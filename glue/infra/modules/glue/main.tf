@@ -154,7 +154,7 @@ resource "aws_glue_job" "this" {
   lifecycle {
     precondition {
       condition     = length(local.library_files) > 0
-      error_message = "No wheels in dist/. Run scripts/package-library.ps1 before terraform plan."
+      error_message = "No wheels in dist/. Run scripts/package-library.sh (or .ps1 on Windows) before terraform plan."
     }
   }
 

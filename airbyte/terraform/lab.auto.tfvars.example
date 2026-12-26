@@ -4,8 +4,22 @@
 # Bắt buộc: ID tài khoản AWS được phép triển khai (allowed_account_ids).
 account_id = "123456789012"
 
-# Tùy chọn: region và tiền tố tên. Mặc định ap-southeast-2 (cùng TiDB lab).
-# region = "ap-southeast-2"
+# Email admin (tên đăng nhập). Node tự hoàn tất setup lần đầu và lưu email vào SSM;
+# mật khẩu do Airbyte sinh, cũng nằm trong SSM. Bỏ trống = tự nhập ở trang /setup.
+admin_email = "admin@example.com"
+
+# Tùy chọn: HTTPS public qua ALB + ACM + Cloudflare DNS (mặc định tắt, ALB có phí).
+# Cần CLOUDFLARE_API_TOKEN trong môi trường; xem ../docs/public-https.md.
+# enable_public_https  = true
+# https_domain_name    = "airbyte.finbert.ngo"
+# cloudflare_zone_name = "finbert.ngo"
+
+# Tùy chọn: tắt đăng nhập (ai vào được UI đều là admin; chỉ dùng sau SSM tunnel).
+# Các giá trị Helm khác: sửa templates/values.yml.tftpl trước khi apply lần đầu.
+# auth_enabled = false
+
+# Tùy chọn: region và tiền tố tên. Mặc định ap-northeast-1 (Tokyo). Tích hợp TiDB cần cùng region.
+# region = "ap-northeast-1"
 # name   = "airbyte-lab"
 
 # Tùy chọn: máy. Mặc định m6i.xlarge (4 vCPU / 16 GiB). Airbyte cần >= 4 CPU / 8 GB.

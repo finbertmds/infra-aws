@@ -4,11 +4,11 @@
 
 Nguồn DAG là `s3://<dags_bucket>/dags/`; node đồng bộ về `/airflow-data/dags` mỗi phút (`aws s3 sync --delete`) và khi start. Dag-processor nhận file mới sau đó.
 
-```powershell
-$bucket = terraform -chdir=terraform output -raw dags_bucket_name
+```bash
+bucket="$(terraform -chdir=terraform output -raw dags_bucket_name)"
 ```
 
-```powershell
+```bash
 aws s3 cp my_dag.py "s3://$bucket/dags/my_dag.py"
 ```
 
@@ -18,7 +18,7 @@ Quy ước (Airflow 3): `from airflow.sdk import DAG, task, Variable`; `schedule
 
 ## Connection `airbyte_default`
 
-Tự động: khi `airbyte_api_url` và `airbyte_credentials_parameter_prefix` được đặt, mỗi lần start node đọc client-id/client-secret từ SSM và đặt biến môi trường `AIRFLOW_CONN_AIRBYTE_DEFAULT` (không hiện trong UI; `airflow connections get airbyte_default` trong container thấy được). Nếu Airbyte cài xong sau Airflow: `python scripts/lab.py configure`.
+Tự động: khi `airbyte_api_url` và `airbyte_credentials_parameter_prefix` được đặt, mỗi lần start node đọc client-id/client-secret từ SSM và đặt biến môi trường `AIRFLOW_CONN_AIRBYTE_DEFAULT` (không hiện trong UI; `airflow connections get airbyte_default` trong container thấy được). Nếu Airbyte cài xong sau Airflow: `python3 scripts/lab.py configure`.
 
 Thủ công (Admin → Connections → +):
 
@@ -37,7 +37,7 @@ Biến môi trường có ưu tiên cao hơn connection trong DB khi trùng id.
 | Key | Bắt buộc | Ví dụ |
 |---|---|---|
 | `airbyte_sync_connection_id` | Có | UUID connection Airbyte |
-| `airbyte_sync_validation_s3_uri` | Không | `s3://airbyte-lab-destination-<acct>-ap-southeast-2/tidb/` (bucket phải nằm trong `validation_s3_bucket_names`) |
+| `airbyte_sync_validation_s3_uri` | Không | `s3://airbyte-lab-destination-<acct>-ap-northeast-1/tidb/` (bucket phải nằm trong `validation_s3_bucket_names`) |
 
 ## Trigger DAG
 
@@ -49,30 +49,30 @@ sudo docker compose --project-directory /airflow-data/compose --env-file /airflo
 
 REST API qua tunnel (token từ `/auth/token`, mật khẩu admin từ SSM):
 
-```powershell
-$pw = aws ssm get-parameter --name /airflow-lab/airflow-lab/secrets/admin-password --with-decryption --query Parameter.Value --output text
+```bash
+pw="$(aws ssm get-parameter --name /airflow-lab/airflow-lab/secrets/admin-password --with-decryption --query Parameter.Value --output text)"
 ```
 
-```powershell
-$tok = (Invoke-RestMethod -Method Post -Uri http://localhost:8080/auth/token -ContentType application/json -Body (@{username="admin"; password=$pw} | ConvertTo-Json)).access_token
+```bash
+tok="$(printf '%s' "$pw" | jq -Rs '{username: "admin", password: .}' | curl -fsS -H 'Content-Type: application/json' --data @- http://localhost:8080/auth/token | jq -r .access_token)"
 ```
 
-```powershell
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v2/dags/airbyte_sync/dagRuns -Headers @{Authorization="Bearer $tok"} -ContentType application/json -Body '{"logical_date": null}'
+```bash
+curl -fsS -H "Authorization: Bearer $tok" -H 'Content-Type: application/json' --data '{"logical_date": null}' http://localhost:8080/api/v2/dags/airbyte_sync/dagRuns | jq .
 ```
 
 ## Log task và scheduler
 
 - UI: DAG → Run → Task → Logs (đọc từ S3 khi remote logging bật).
 - S3: `aws s3 ls s3://<logs_bucket>/logs/ --recursive`.
-- Node: `python scripts/lab.py logs` (journal unit + `docker compose logs`).
-- Scheduler: `python scripts/lab.py health` (api-server `/api/v2/monitor/health` báo `scheduler`), hoặc `docker compose ... ps` (health của `airflow-scheduler` dùng `http://localhost:8974/health`).
+- Node: `python3 scripts/lab.py logs` (journal unit + `docker compose logs`).
+- Scheduler: `python3 scripts/lab.py health` (api-server `/api/v2/monitor/health` báo `scheduler`), hoặc `docker compose ... ps` (health của `airflow-scheduler` dùng `http://localhost:8974/health`).
 
 ## Thêm Python provider
 
 1. Thêm `"apache-airflow-providers-xxx==<version>"` vào `extra_pip_requirements` — lấy version đúng trong `constraints-3.2.2/constraints-3.12.txt`.
 2. `terraform -chdir=terraform apply` (tag image đổi theo hash requirements).
-3. `python scripts/lab.py configure` → node build image mới, recreate container.
+3. `python3 scripts/lab.py configure` → node build image mới, recreate container.
 
 Không dùng `_PIP_ADDITIONAL_REQUIREMENTS` (chỉ cho thử nghiệm, cài lại mỗi lần start).
 
@@ -82,8 +82,8 @@ Không dùng `_PIP_ADDITIONAL_REQUIREMENTS` (chỉ cho thử nghiệm, cài lạ
 
 ## Test DAG cục bộ
 
-```powershell
-python -m unittest tests.test_airbyte_jobs tests.test_dags
+```bash
+python3 -m unittest tests.test_airbyte_jobs tests.test_dags
 ```
 
 Trên Linux/WSL có Airflow 3.2 cài theo constraints, `RealAirflowImportTests` tự chạy `DagBag` để kiểm tra import.

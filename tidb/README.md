@@ -1,8 +1,10 @@
 # TiDB lab trên AWS
 
+Region mặc định: **Tokyo (`ap-northeast-1`)**. Nếu đã có `lab.auto.tfvars`, kiểm tra giá trị `region` ghi đè. Đổi region không di chuyển tài nguyên/dữ liệu đang có; dùng state riêng cho triển khai mới tại Tokyo. Tích hợp Airbyte/Airflow cần cùng region.
+
 Chạy các lệnh trong hướng dẫn này từ thư mục `tidb/` (`cd tidb` từ gốc repository).
 
-Stack Terraform độc lập này dựng một cụm TiDB lab gồm **3 EC2: 1 PD + 1 TiKV + 1 TiDB** trong VPC riêng tại `ap-southeast-2`. Cụm chỉ chạy theo phiên: một lệnh bật cả cụm, cụm tự tắt sau **4 giờ** tính từ lúc bắt đầu phiên, và có lệnh tắt thủ công. Thiết kế và lý do: [PLAN.md](PLAN.md), [infra.md](infra.md).
+Stack Terraform độc lập này dựng một cụm TiDB lab gồm **3 EC2: 1 PD + 1 TiKV + 1 TiDB** trong VPC riêng tại `ap-northeast-1`. Cụm chỉ chạy theo phiên: một lệnh bật cả cụm, cụm tự tắt sau **4 giờ** tính từ lúc bắt đầu phiên, và có lệnh tắt thủ công. Thiết kế và lý do: [PLAN.md](PLAN.md), [infra.md](infra.md).
 
 > **Trạng thái kiểm chứng.** Mã đã qua kiểm tra cục bộ: `terraform validate`, `terraform test` với provider giả lập (17 run), 88 unit test Python với AWS giả lập, `shellcheck`. **Chưa chạy `terraform plan`/`apply` trên AWS và chưa có kiểm chứng thực tế.** Làm mục [Kiểm chứng trên AWS](#kiểm-chứng-trên-aws-bằng-phiên-rút-ngắn) trước khi tin vào cơ chế tự tắt.
 
@@ -143,7 +145,7 @@ TiFlash (`r5.xlarge`) và TiProxy mặc định `count = 0`; ví dụ bật tron
 
 ## Chi phí
 
-Giá on-demand Linux tại `ap-southeast-2`, lấy từ AWS Price List API ngày 2026-12-04, chưa gồm thuế. Kiểm tra lại trước khi dùng.
+> Region triển khai mặc định đã đổi sang Tokyo (`ap-northeast-1`). Bảng dưới giữ giá tham khảo Sydney (`ap-southeast-2`), lấy từ AWS Price List API ngày 2026-12-04, chưa gồm thuế và chưa cập nhật giá Tokyo; không dùng làm dự toán Tokyo.
 
 | Khoản | Đơn giá | Cấu hình mặc định |
 |---|---|---|
@@ -170,11 +172,11 @@ Muốn giữ dữ liệu qua destroy:
 2. Snapshot mọi ổ data:
 
    ```bash
-   aws ec2 describe-volumes --region ap-southeast-2 --filters Name=tag:TidbLabCluster,Values=tidb-lab Name=attachment.device,Values=/dev/sdf --query 'Volumes[].VolumeId' --output text
+   aws ec2 describe-volumes --region ap-northeast-1 --filters Name=tag:TidbLabCluster,Values=tidb-lab Name=attachment.device,Values=/dev/sdf --query 'Volumes[].VolumeId' --output text
    ```
 
    ```bash
-   aws ec2 create-snapshot --region ap-southeast-2 --volume-id <vol-id> --description "tidb-lab data before destroy"
+   aws ec2 create-snapshot --region ap-northeast-1 --volume-id <vol-id> --description "tidb-lab data before destroy"
    ```
 
 3. Hoặc sao lưu logic bằng `tiup br` / Dumpling ra S3 khi cụm đang chạy; cần thêm bucket và quyền IAM, không có sẵn trong stack này.

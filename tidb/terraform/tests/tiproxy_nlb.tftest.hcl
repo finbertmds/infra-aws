@@ -2,22 +2,22 @@ mock_provider "aws" {}
 
 override_data {
   target = data.aws_availability_zones.available
-  values = { names = ["ap-southeast-2a"] }
+  values = { names = ["ap-northeast-1a"] }
 }
 
 override_resource {
   target = aws_lb.tiproxy[0]
-  values = { arn = "arn:aws:elasticloadbalancing:ap-southeast-2:123456789012:loadbalancer/net/tiproxy/1234567890abcdef" }
+  values = { arn = "arn:aws:elasticloadbalancing:ap-northeast-1:123456789012:loadbalancer/net/tiproxy/1234567890abcdef" }
 }
 
 override_resource {
   target = aws_lb_target_group.tiproxy[0]
-  values = { arn = "arn:aws:elasticloadbalancing:ap-southeast-2:123456789012:targetgroup/tiproxy/1234567890abcdef" }
+  values = { arn = "arn:aws:elasticloadbalancing:ap-northeast-1:123456789012:targetgroup/tiproxy/1234567890abcdef" }
 }
 
 variables {
   account_id        = "123456789012"
-  availability_zone = "ap-southeast-2a"
+  availability_zone = "ap-northeast-1a"
   ami_id            = "ami-0123456789abcdef0"
   roles = {
     pd      = { count = 1, instance_type = "c7i-flex.large", root_volume_gb = 20, data_volume_gb = 20 }

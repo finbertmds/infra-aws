@@ -1,0 +1,47 @@
+# Helm values of Airbyte (chart V2), passed to `abctl local install --values`.
+# Edit this file BEFORE the first `terraform apply` to change the first install.
+# Later edits: terraform apply, then `python3 scripts/lab.py configure`.
+# Terraform fills the $${...} placeholders from variables. Never put secrets here.
+# All keys: helm show values airbyte --repo https://airbytehq.github.io/charts --version 2.1.1
+global:
+  edition: community
+%{ if public_url != "" ~}
+  airbyteUrl: "${public_url}"
+%{ endif ~}
+  auth:
+    # false = no login at all: whoever reaches the UI is admin.
+    # Prefer `auth_enabled = false` in lab.auto.tfvars to editing it here.
+    enabled: ${auth_enabled}
+%{ if public_url != "" ~}
+    security:
+      # Browsers reach Airbyte through HTTPS: overrides abctl --insecure-cookies.
+      cookieSecureSetting: "true"
+%{ endif ~}
+%{ if use_s3_storage ~}
+  storage:
+    type: s3
+    bucket:
+      log: "${storage_bucket}"
+      state: "${storage_bucket}"
+      workloadOutput: "${storage_bucket}"
+      auditLogging: "${storage_bucket}"
+      activityPayload: "${storage_bucket}"
+    s3:
+      region: "${region}"
+      authenticationType: instanceProfile
+%{ endif ~}
+server:
+  env_vars:
+    # Airbyte 2.1 answers 401 with "WWW-Authenticate: Basic", so the browser opens
+    # its own login popup. A login there sets no session cookie, the token refresh
+    # fails and the UI crashes with React error #185 (airbytehq/airbyte#76834).
+    # Same setting as the upstream fix (airbyte-platform #19078).
+    MICRONAUT_SECURITY_BASIC_AUTH_ENABLED: "false"
+worker:
+  maxSyncWorkers: "${max_sync_workers}"
+%{ if !use_s3_storage ~}
+# Bundled MinIO: Airbyte docs tell installs before 2.3 to use airbyte/minio.
+minio:
+  image:
+    repository: airbyte/minio
+%{ endif ~}

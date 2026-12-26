@@ -10,7 +10,7 @@ from scripts.tidblab import common
 CFG = {
     "schema_version": 1,
     "account_id": "123456789012",
-    "region": "ap-southeast-2",
+    "region": "ap-northeast-1",
     "name": "tidb-lab",
     "tidb_version": "v8.5.0",
     "tiup_cluster_name": "tidb-lab",
@@ -68,7 +68,7 @@ class ConfigTests(Base):
         self.addCleanup(os.unlink, fh.name)
         self.assertEqual(common.load_config(fh.name)["name"], "tidb-lab")
         with patch.dict(os.environ, {"TIDB_LAB_CONFIG": fh.name}):
-            self.assertEqual(common.load_config()["region"], "ap-southeast-2")
+            self.assertEqual(common.load_config()["region"], "ap-northeast-1")
 
     def test_terraform_output_fallback(self):
         self.use(lambda argv: done(json.dumps(CFG)))
@@ -112,7 +112,7 @@ class AwsTests(Base):
         self.assertEqual(common.verify_account(CFG), "arn:x")
         argv = self.calls[0]
         self.assertEqual(argv[:3], ["aws", "sts", "get-caller-identity"])
-        self.assertIn("ap-southeast-2", argv)
+        self.assertIn("ap-northeast-1", argv)
         self.assertEqual(argv[-2:], ["--output", "json"])
 
     def test_wrong_account(self):

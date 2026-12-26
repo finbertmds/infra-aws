@@ -6,7 +6,7 @@ mock_provider "aws" {}
 override_data {
   target = data.aws_availability_zones.available
   values = {
-    names = ["ap-southeast-2a", "ap-southeast-2b", "ap-southeast-2c"]
+    names = ["ap-northeast-1a", "ap-northeast-1b", "ap-northeast-1c"]
   }
 }
 
@@ -20,7 +20,7 @@ override_data {
 
 variables {
   account_id = "123456789012"
-  region     = "ap-southeast-2"
+  region     = "ap-northeast-1"
 }
 
 run "lifecycle_defaults" {

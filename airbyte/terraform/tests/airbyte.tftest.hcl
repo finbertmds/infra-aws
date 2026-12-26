@@ -6,7 +6,7 @@ mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available
     values = {
-      names = ["ap-southeast-2a"]
+      names = ["ap-northeast-1a"]
     }
   }
 
@@ -62,7 +62,7 @@ run "bootstrap_and_values" {
     condition = (
       yamldecode(local.bootstrap_vars.values_yaml).global.storage.type == "s3" &&
       yamldecode(local.bootstrap_vars.values_yaml).global.storage.s3.authenticationType == "instanceProfile" &&
-      yamldecode(local.bootstrap_vars.values_yaml).global.storage.s3.region == "ap-southeast-2" &&
+      yamldecode(local.bootstrap_vars.values_yaml).global.storage.s3.region == "ap-northeast-1" &&
       yamldecode(local.bootstrap_vars.values_yaml).global.storage.bucket.log == aws_s3_bucket.lab["state_logs"].bucket &&
       yamldecode(local.bootstrap_vars.values_yaml).global.storage.bucket.state == aws_s3_bucket.lab["state_logs"].bucket &&
       yamldecode(local.bootstrap_vars.values_yaml).global.auth.enabled == true &&
@@ -87,6 +87,52 @@ run "bootstrap_and_values" {
       strcontains(jsondecode(aws_ssm_document.configure.content).mainSteps[0].inputs.runCommand[0], base64encode(local.bootstrap_configure))
     )
     error_message = "The configure document must run the configure-mode bootstrap."
+  }
+}
+
+run "admin_email_and_values_defaults" {
+  command = apply
+
+  variables {
+    admin_email = "admin@example.com"
+  }
+
+  assert {
+    condition = (
+      strcontains(local.bootstrap_user_data, "ADMIN_EMAIL=\"admin@example.com\"") &&
+      strcontains(local.bootstrap_configure, "ADMIN_EMAIL=\"admin@example.com\"")
+    )
+    error_message = "admin_email must reach the node on first boot and through lab.py configure."
+  }
+
+  assert {
+    condition = (
+      !can(yamldecode(local.bootstrap_vars.values_yaml).global.airbyteUrl) &&
+      !can(yamldecode(local.bootstrap_vars.values_yaml).global.auth.security)
+    )
+    error_message = "Without public HTTPS, abctl defaults (localhost URL, insecure cookies) must stay in force."
+  }
+}
+
+run "basic_auth_popup_is_disabled" {
+  command = plan
+
+  assert {
+    condition     = yamldecode(local.bootstrap_vars.values_yaml).server.env_vars.MICRONAUT_SECURITY_BASIC_AUTH_ENABLED == "false"
+    error_message = "Airbyte 2.1 must not offer HTTP Basic: a browser popup login breaks the UI (airbytehq/airbyte#76834)."
+  }
+}
+
+run "auth_can_be_disabled_behind_the_tunnel" {
+  command = plan
+
+  variables {
+    auth_enabled = false
+  }
+
+  assert {
+    condition     = yamldecode(local.bootstrap_vars.values_yaml).global.auth.enabled == false
+    error_message = "auth_enabled = false must reach the Helm values."
   }
 }
 
@@ -127,7 +173,7 @@ run "lifecycle_and_operator_policy" {
 
   assert {
     condition = (
-      one([for st in jsondecode(output.operator_policy_json).Statement : st.Resource if st.Sid == "ReadAirbyteCredentials"]) == "arn:aws:ssm:ap-southeast-2:123456789012:parameter/airbyte-lab/airbyte-lab/credentials/*" &&
+      one([for st in jsondecode(output.operator_policy_json).Statement : st.Resource if st.Sid == "ReadAirbyteCredentials"]) == "arn:aws:ssm:ap-northeast-1:123456789012:parameter/airbyte-lab/airbyte-lab/credentials/*" &&
       alltrue([for st in jsondecode(output.operator_policy_json).Statement : st.Resource != "*" if contains(flatten([st.Action]), "ssm:SendCommand")])
     )
     error_message = "Operators read only the Airbyte credentials path; SendCommand is never on *."

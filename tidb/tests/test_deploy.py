@@ -34,7 +34,7 @@ tidb_servers:
 CONFIG = {
     "schema_version": 1,
     "account_id": "123456789012",
-    "region": "ap-southeast-2",
+    "region": "ap-northeast-1",
     "name": "tidb-lab",
     "tidb_version": "v8.5.0",
     "tiup_cluster_name": "tidb-lab",
@@ -356,7 +356,7 @@ class OfflineCommandsTest(DeployTestBase):
         self.assertIn("aws ssm start-session --target i-000000000000tidb1 "
                       "--document-name AWS-StartPortForwardingSession", out)
         self.assertIn('\'{"portNumber":["4000"],"localPortNumber":["4000"]}\'', out)
-        self.assertIn("--region ap-southeast-2", out)
+        self.assertIn("--region ap-northeast-1", out)
         self.assertIn("mysql", out)
 
     def test_tunnel_local_port(self):

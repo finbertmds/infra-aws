@@ -15,12 +15,12 @@ variable "account_id" {
 variable "region" {
   description = "AWS region for every lab resource. Must match the TiDB lab region when Airbyte joins the TiDB lab VPC."
   type        = string
-  default     = "ap-southeast-2"
+  default     = "ap-northeast-1"
   nullable    = false
 
   validation {
     condition     = can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]$", var.region))
-    error_message = "Enter a valid AWS region name, for example ap-southeast-2."
+    error_message = "Enter a valid AWS region name, for example ap-northeast-1."
   }
 }
 
@@ -210,6 +210,29 @@ variable "airbyte_ingress_host" {
   }
 }
 
+variable "admin_email" {
+  description = <<-EOT
+    Email of the Airbyte admin (login name). The node completes the Airbyte first-run setup with it
+    (the /setup page never appears) and stores it in SSM as <credentials_parameter_prefix>/email.
+    Later changes: terraform apply, then `lab.py configure`. Null: set the email on the /setup page.
+    Required with enable_public_https. Airbyte generates the password; it never enters Terraform.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.admin_email == null || can(regex("^[A-Za-z0-9._%+-]+@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?[.])+[A-Za-z]{2,}$", var.admin_email))
+    error_message = "admin_email must be an email address such as admin@example.com, or null."
+  }
+}
+
+variable "auth_enabled" {
+  description = "Airbyte login (Helm value global.auth.enabled). False: anyone who reaches the UI is admin, so it is refused together with an HTTPS endpoint open to the whole Internet."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 variable "max_sync_workers" {
   description = "Airbyte worker.maxSyncWorkers: syncs running at the same time (chart default 5). 2 keeps a 16 GiB node from running out of memory."
   type        = number
@@ -292,7 +315,7 @@ variable "availability_zone" {
 
   validation {
     condition     = var.availability_zone == null || can(regex("^[a-z]{2}(-[a-z]+)+-[0-9][a-z]$", var.availability_zone))
-    error_message = "Enter a valid Availability Zone name, for example ap-southeast-2a, or leave it null."
+    error_message = "Enter a valid Availability Zone name, for example ap-northeast-1a, or leave it null."
   }
 }
 

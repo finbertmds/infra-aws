@@ -14,9 +14,10 @@
 | 8 | First-boot: `systemctl start --no-block airbyte-lab.service`; configure: chạy `airbyte-lab-services up` nếu unit đang chạy | bootstrap | Có |
 | 9 | `up`: nếu chưa có kind node hoặc version/values khác marker → `HOME=/airbyte-data/abctl-home abctl local install --chart-version 2.1.1 --port 8000 --values ... --insecure-cookies --no-browser`; nếu đã cài → `docker start airbyte-abctl-control-plane` | `airbyte-lab-services` | Có (abctl “updates an existing installation”) |
 | 10 | Chờ `/api/v1/health` hoặc `/api/public/v1/health` | `airbyte-lab-services` | — |
-| 11 | `abctl local credentials` → SSM SecureString (chỉ ghi khi thay đổi; file tạm 0600 trong `/run`, xóa ngay) | `airbyte-lab-services` | Có |
+| 11 | Nếu có `admin_email`: hoàn tất setup lần đầu / cập nhật email admin qua API trên localhost | `airbyte-lab-services` | Có (bỏ qua khi đã đúng) |
+| 12 | `abctl local credentials` → SSM SecureString (chỉ ghi khi thay đổi; file tạm 0600 trong `/run`, xóa ngay) | `airbyte-lab-services` | Có |
 
-Log: `journalctl -t airbyte-lab-bootstrap`, `/var/log/cloud-init-output.log`, `journalctl -u airbyte-lab`, `/airbyte-data/logs/abctl-install.log` (`python scripts/lab.py logs --bootstrap`).
+Log: `journalctl -t airbyte-lab-bootstrap`, `/var/log/cloud-init-output.log`, `journalctl -u airbyte-lab`, `/airbyte-data/logs/abctl-install.log` (`python3 scripts/lab.py logs --bootstrap`).
 
 ## Vì sao dữ liệu tồn tại qua stop/start
 
@@ -37,11 +38,11 @@ sudo HOME=/airbyte-data/abctl-home abctl local credentials --password '<mat-khau
 sudo /usr/local/bin/airbyte-lab-services credentials-sync
 ```
 
-Không ghi mật khẩu vào file trong repository. Đặt email: `--email <email>`.
+Không ghi mật khẩu vào file trong repository. Email admin do biến Terraform `admin_email` quản lý; đặt bằng `abctl --email` sẽ bị ghi đè ở lần start sau.
 
 ## Nâng cấp Airbyte
 
 1. Đọc ghi chú phát hành và hướng dẫn upgrade của Airbyte cho version đích (chart V2).
-2. `python scripts/lab.py stop`, snapshot ổ data ([troubleshooting.md](troubleshooting.md#snapshot)).
+2. `python3 scripts/lab.py stop`, snapshot ổ data ([troubleshooting.md](troubleshooting.md#snapshot)).
 3. Đổi `airbyte_chart_version` (và `abctl_version` + `abctl_sha256` nếu cần), `terraform apply`.
-4. `python scripts/lab.py start`, rồi `python scripts/lab.py configure` (marker khác → `abctl local install` với chart mới).
+4. `python3 scripts/lab.py start`, rồi `python3 scripts/lab.py configure` (marker khác → `abctl local install` với chart mới).

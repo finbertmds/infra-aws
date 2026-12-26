@@ -52,7 +52,7 @@ glue/
 ├── sample_data/<dataset>/    input/ (synthetic), expected/
 ├── tests/                    unit/, integration/ (local TiDB)
 ├── docker/                   docker-compose.yml (TiDB, Glue image)
-└── scripts/                  setup / build / test / generate-sample-data / package-library / deploy (.ps1)
+└── scripts/                  setup / build / test / generate-sample-data / package-library / deploy (.sh cho macOS/Linux, .ps1 cho Windows)
 ```
 
 ## 4. Prerequisites
@@ -61,30 +61,55 @@ Cần Python 3.10+, Terraform ≥ 1.10 và AWS CLI v2. Docker là tùy chọn (d
 
 ## 5. Local setup
 
-```powershell
-.\scripts\setup.ps1      # .venv + pytest, PyMySQL, boto3
-.\scripts\test.ps1       # unit tests, không cần AWS hay DB
-.\scripts\build.ps1      # syntax Python 3.9, SQL generated in sync, wheels, terraform fmt/validate
-.\scripts\test.ps1 -Terraform    # thêm terraform test (mock provider)
+Lệnh zsh/bash, chạy từ thư mục `glue/`:
+
+```bash
+./scripts/setup.sh
+./scripts/test.sh
+./scripts/build.sh
+./scripts/test.sh --terraform
 ```
 
-TiDB local: `docker compose -f docker\docker-compose.yml up -d tidb`, sau đó `$env:TIDB_HOST="127.0.0.1"; $env:TIDB_TLS="false"; .\scripts\test.ps1 -Integration`.
+- `setup.sh`: tạo `.venv` với pytest, PyMySQL, boto3 (chọn Python khác: `PYTHON=python3.13 ./scripts/setup.sh`).
+- `test.sh`: unit test, không cần AWS hay DB; `--terraform` chạy thêm terraform test (mock provider, cần wheel từ `build.sh`).
+- `build.sh`: syntax Python 3.9, SQL generated in sync, wheels, terraform fmt/validate.
+
+TiDB local: `docker compose -f docker/docker-compose.yml up -d tidb`, sau đó `TIDB_HOST=127.0.0.1 TIDB_TLS=false ./scripts/test.sh --integration`.
 
 ## 6. Terraform deployment
 
-```powershell
-cd infra\bootstrap; terraform init; terraform apply -var "state_bucket_name=<org>-tfstate-dataint"   # 1 lần
-cd ..\environments\dev; Copy-Item backend.hcl.example backend.hcl; Copy-Item terraform.tfvars.example terraform.tfvars
-cd ..\..\..; .\scripts\deploy.ps1 -Environment dev            # plan
-.\scripts\deploy.ps1 -Environment dev -Apply                    # apply (có xác nhận)
+Tạo bucket state (một lần mỗi account):
+
+```bash
+terraform -chdir=infra/bootstrap init
+terraform -chdir=infra/bootstrap apply -var "state_bucket_name=<org>-tfstate-dataint"
+```
+
+Tạo file cấu hình rồi điền giá trị:
+
+```bash
+cp -n infra/environments/dev/backend.hcl.example infra/environments/dev/backend.hcl
+cp -n infra/environments/dev/terraform.tfvars.example infra/environments/dev/terraform.tfvars
+```
+
+Plan:
+
+```bash
+./scripts/deploy.sh --environment dev
+```
+
+Apply (có xác nhận):
+
+```bash
+./scripts/deploy.sh --environment dev --apply
 ```
 
 Sau khi apply cần: chạy SQL migration, ghi secret TiDB/HMAC, upload CA và smoke test (xem [docs/08 §5](docs/08_deployment_guide.md)). Trigger mặc định tắt (`enable_triggers = false`).
 
 ## 7. Glue job execution
 
-```powershell
-aws stepfunctions start-execution --state-machine-arn <state_machine_arn> --input file://input.json
+```bash
+aws stepfunctions start-execution --state-machine-arn "<state_machine_arn>" --input file://input.json
 ```
 
 ```json
@@ -108,9 +133,9 @@ Sample jobs:
 
 1. Tạo `src/config/datasets/<dataset>.json` (copy từ dataset có pattern giống nhất).
 2. Viết DDL bảng đích `sql/ddl/0x0_<dataset>.sql`, gồm các cột metadata.
-3. Chạy `.\scripts\generate-sample-data.ps1` để sinh `sql/staging/stg_<table>.sql` và `sql/merge/<dataset>.sql`.
+3. Chạy `./scripts/generate-sample-data.sh` để sinh `sql/staging/stg_<table>.sql` và `sql/merge/<dataset>.sql`.
 4. Thêm sample `input/` + `expected/` và test vào `tests/unit/test_datasets.py`.
-5. Chạy migration SQL và GRANT trên TiDB, sau đó `deploy.ps1`. Terraform tự tạo Glue job, trigger và quyền IAM cho prefix `raw/<dataset>/`.
+5. Chạy migration SQL và GRANT trên TiDB, sau đó `deploy.sh`. Terraform tự tạo Glue job, trigger và quyền IAM cho prefix `raw/<dataset>/`.
 
 ## 9. How to add a new Glue job type
 
@@ -153,4 +178,4 @@ Chi tiết: [docs/06 §3](docs/06_operation_design.md).
 7. `customer_ri` giữ tên và địa chỉ dạng rõ. Chính sách PII và việc rotate HMAC key cần business xác nhận.
 8. Chưa có giá TiDB Cloud cho Tokyo đã xác minh (docs/07 §4).
 9. Business SQL `POS_DM_DAY_*` (tuần, cùng kỳ…) chưa được port; chỉ có aggregate đại diện `dm_sales_day`.
-10. Chưa có CI pipeline (GitLab CI có thể chạy `build.ps1`/`test.ps1`) và chưa có watchdog tự động cho file bị bỏ sót.
+10. Chưa có CI pipeline (GitLab CI có thể chạy `build.sh`/`test.sh`) và chưa có watchdog tự động cho file bị bỏ sót.

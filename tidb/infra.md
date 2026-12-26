@@ -1,6 +1,6 @@
 # Hạ tầng TiDB lab trên AWS
 
-Sơ đồ thiết kế cho cụm gồm **3 EC2 riêng: 1 PD + 1 TiKV + 1 TiDB**, trong VPC riêng. Region mặc định đề xuất là Sydney (`ap-southeast-2`), có thể tùy chỉnh khi triển khai Terraform. Tài liệu này mô tả thiết kế; chưa xác nhận tài nguyên đã được triển khai trên AWS.
+Sơ đồ thiết kế cho cụm gồm **3 EC2 riêng: 1 PD + 1 TiKV + 1 TiDB**, trong VPC riêng. Region mặc định đề xuất là Tokyo (`ap-northeast-1`), có thể tùy chỉnh khi triển khai Terraform. Tài liệu này mô tả thiết kế; chưa xác nhận tài nguyên đã được triển khai trên AWS.
 
 ## Sơ đồ hạ tầng
 
@@ -8,7 +8,7 @@ Sơ đồ thiết kế cho cụm gồm **3 EC2 riêng: 1 PD + 1 TiKV + 1 TiDB**,
 flowchart TB
     USER["Máy của bạn<br/>Script start / stop / status<br/>MySQL client"]
 
-    subgraph AWS["AWS — Sydney · ap-southeast-2"]
+    subgraph AWS["AWS — Tokyo · ap-northeast-1"]
         SSM["Systems Manager<br/>Quản trị và port forwarding"]
         TIMER["EventBridge Scheduler<br/>Lịch tự tắt sau 4 giờ"]
         AUTO["SSM Automation<br/>Điều phối dừng cụm"]

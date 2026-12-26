@@ -18,7 +18,7 @@ Phân loại: **Static validation** · **Unit test** · **Mock integration test*
 | Mock: cấu trúc DAG (stub Airflow) | — | OK |
 | Static: tfvars mẫu chỉ dùng biến đã khai báo; lệnh `lab.py` trong tài liệu parse được | OK | OK |
 
-Số lượng chính xác: chạy `python -m unittest discover -s tests -t .` và `terraform -chdir=terraform test` trong từng stack (kết quả cuối ở báo cáo tổng kết).
+Số lượng chính xác: chạy `python3 -m unittest discover -s tests -t .` và `terraform -chdir=terraform test` trong từng stack (kết quả cuối ở báo cáo tổng kết).
 
 Không chạy được cục bộ:
 

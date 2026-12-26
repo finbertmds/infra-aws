@@ -6,6 +6,7 @@ Needs bash and timeout (Linux, macOS, or Git Bash on Windows).
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -61,6 +62,23 @@ FAKES = {
     "curl": """\
         #!/usr/bin/env bash
         echo "curl $*" >> "$FAKE_LOG"
+        url=""; data=""
+        while [ $# -gt 0 ]; do
+          case "$1" in --data) data=$2; shift ;; http*) url=$1 ;; esac
+          shift
+        done
+        case "$url" in
+          */instance_configuration/setup)
+            [ ! -f "$FAKE_DIR/setup_fails" ] || exit 22
+            printf '%s' "$data" > "$FAKE_DIR/setup_body"
+            printf '%s' "$data" | sed 's/.*"email":"\\([^"]*\\)".*/\\1/' > "$FAKE_DIR/org_email"
+            exit 0 ;;
+          */instance_configuration)
+            if [ -f "$FAKE_DIR/org_email" ]; then
+              printf '{"initialSetupComplete": true, "defaultOrganizationEmail": "%s"}' "$(cat "$FAKE_DIR/org_email")"
+            else echo '{"initialSetupComplete": false}'; fi
+            exit 0 ;;
+        esac
         [ -f "$FAKE_DIR/healthy" ] || [ -f "$FAKE_DIR/healthy_when_running" -a -f "$FAKE_DIR/node_running" ]
         """,
     "shutdown": """\
@@ -77,7 +95,7 @@ FAKES = {
         """,
     "abctl": """\
         #!/usr/bin/env bash
-        echo "abctl $* HOME=$HOME" >> "$FAKE_LOG"
+        echo "abctl $* HOME=$HOME TMPDIR=${TMPDIR:-}" >> "$FAKE_LOG"
         case "$1 $2" in
           "version "*) echo "version: v0.30.4" ;;
           "local install")
@@ -85,7 +103,7 @@ FAKES = {
             touch "$FAKE_DIR/node_exists" "$FAKE_DIR/node_running" ;;
           "local credentials")
             printf '  \\033[32mINFO\\033[0m    Retrieving your credentials\\n'
-            echo "    Email: [not set]"
+            echo "    Email: $(cat "$FAKE_DIR/org_email" 2>/dev/null || echo '[not set]')"
             echo "    Password: $FAKE_PASSWORD"
             echo "    Client-Id: 1111-2222"
             echo "    Client-Secret: $FAKE_CLIENT_SECRET" ;;
@@ -141,7 +159,7 @@ class ServicesTestCase(unittest.TestCase):
             "SYNC_DRAIN_SECONDS": "3",
             "STOP_TIMEOUT": "30",
             "CREDENTIALS_PREFIX": "/airbyte-lab/airbyte-lab/credentials",
-            "REGION": "ap-southeast-2",
+            "REGION": "ap-northeast-1",
         }
         values.update(overrides)
         self.env_file.write_bytes(("# test\n" + "".join(f"{k}={v}\n" for k, v in values.items())).encode())
@@ -238,16 +256,24 @@ class UpTests(ServicesTestCase):
         self.assertEqual(self.run_script("up").returncode, 0)
         self.assertIn("--low-resource-mode", [c for c in self.calls() if c.startswith("abctl local install")][0])
 
+    def test_install_stages_images_on_data_volume(self):
+        self.flag("mounted", "healthy_when_running")
+        proc = self.run_script("up")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        install = [c for c in self.calls() if c.startswith("abctl local install")][0]
+        self.assertIn(f"TMPDIR={self.data.as_posix()}/tmp", install)
+        self.assertEqual((self.data / "tmp").stat().st_mode & 0o777, 0o700)
+
     def test_ingress_host_flag_and_reinstall_on_change(self):
         self.flag("mounted", "healthy_when_running")
         self.assertEqual(self.run_script("up").returncode, 0)
         self.assertNotIn("--host", [c for c in self.calls() if c.startswith("abctl local install")][0])
-        self.write_env(INGRESS_HOST="ip-10-42-1-20.ap-southeast-2.compute.internal")
+        self.write_env(INGRESS_HOST="ip-10-42-1-20.ap-northeast-1.compute.internal")
         self.log.write_bytes(b"")
         self.assertEqual(self.run_script("up").returncode, 0)
         install = [c for c in self.calls() if c.startswith("abctl local install")]
         self.assertEqual(len(install), 1, "changing the host must re-run abctl install")
-        self.assertIn("--host ip-10-42-1-20.ap-southeast-2.compute.internal", install[0])
+        self.assertIn("--host ip-10-42-1-20.ap-northeast-1.compute.internal", install[0])
 
     def test_refuses_without_mounted_data_volume(self):
         proc = self.run_script("up")
@@ -272,6 +298,73 @@ class UpTests(ServicesTestCase):
         self.write_env(CHART_VERSION=f"$(touch {marker.as_posix()})")
         self.run_script("up")
         self.assertFalse(marker.exists())
+
+
+class AdminSetupTests(ServicesTestCase):
+    def setup_calls(self):
+        return [c for c in self.calls() if c.startswith("curl") and c.endswith("/instance_configuration/setup")]
+
+    def test_first_up_completes_setup_and_stores_email_in_ssm(self):
+        self.flag("mounted", "healthy_when_running")
+        self.write_env(ADMIN_EMAIL="admin@example.com")
+        proc = self.run_script("up")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(
+            json.loads((self.state / "setup_body").read_text()),
+            {
+                "email": "admin@example.com",
+                "anonymousDataCollection": True,
+                "initialSetupComplete": True,
+                "displaySetupWizard": False,
+            },
+        )
+        self.assertEqual((self.state / "param_email").read_text(), "admin@example.com")
+        self.assert_no_secret(proc)
+
+    def test_setup_is_not_repeated(self):
+        self.flag("mounted", "healthy_when_running")
+        self.write_env(ADMIN_EMAIL="admin@example.com")
+        self.assertEqual(self.run_script("up").returncode, 0)
+        self.log.write_bytes(b"")
+        self.assertEqual(self.run_script("up").returncode, 0)
+        self.assertEqual(self.setup_calls(), [])
+
+    def test_changed_email_is_applied_without_reinstall(self):
+        self.flag("mounted", "healthy_when_running")
+        self.write_env(ADMIN_EMAIL="admin@example.com")
+        self.assertEqual(self.run_script("up").returncode, 0)
+        self.write_env(ADMIN_EMAIL="new.admin@example.com")
+        self.log.write_bytes(b"")
+        self.assertEqual(self.run_script("up").returncode, 0)
+        self.assertEqual((self.state / "param_email").read_text(), "new.admin@example.com")
+        self.assertFalse(any(c.startswith("abctl local install") for c in self.calls()))
+
+    def test_without_admin_email_setup_is_left_to_the_ui(self):
+        self.flag("mounted", "healthy_when_running")
+        self.assertEqual(self.run_script("up").returncode, 0)
+        self.assertEqual(self.setup_calls(), [])
+
+    def test_failed_setup_warns_and_still_stores_credentials(self):
+        self.flag("mounted", "healthy_when_running", "setup_fails")
+        self.write_env(ADMIN_EMAIL="admin@example.com")
+        proc = self.run_script("up")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("WARNING: could not set the admin email", proc.stdout)
+        self.assertEqual((self.state / "param_password").read_text(), SECRET_PASSWORD)
+        self.assertNotEqual(self.run_script("setup-admin").returncode, 0)
+
+    def test_setup_admin_action(self):
+        self.flag("mounted", "healthy", "node_exists", "node_running")
+        self.assertEqual(self.run_script("setup-admin").returncode, 3)
+        self.write_env(ADMIN_EMAIL="admin@example.com")
+        self.assertEqual(self.run_script("setup-admin").returncode, 0)
+        self.assertEqual((self.state / "param_email").read_text(), "admin@example.com")
+
+    def test_unsafe_email_is_never_sent(self):
+        self.flag("mounted", "healthy_when_running")
+        self.write_env(ADMIN_EMAIL='a"b@example.com')
+        self.assertEqual(self.run_script("up").returncode, 0)
+        self.assertEqual(self.setup_calls(), [])
 
 
 class StartStopTests(ServicesTestCase):

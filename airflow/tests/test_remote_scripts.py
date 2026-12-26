@@ -123,9 +123,9 @@ class ServicesTestCase(unittest.TestCase):
             "AIRFLOW_LAB_BASE_IMAGE": "apache/airflow:3.2.2-python3.12@sha256:" + "b" * 64,
             "AIRFLOW_LAB_VERSION": "3.2.2",
             "AIRFLOW_LAB_CONSTRAINTS_URL": "https://raw.githubusercontent.com/apache/airflow/constraints-3.2.2/constraints-3.12.txt",
-            "AIRFLOW_LAB_REGION": "ap-southeast-2",
+            "AIRFLOW_LAB_REGION": "ap-northeast-1",
             "AIRFLOW_LAB_SECRETS_PREFIX": "/airflow-lab/airflow-lab/secrets",
-            "AIRFLOW_LAB_DAGS_BUCKET": "airflow-lab-dags-123456789012-ap-southeast-2",
+            "AIRFLOW_LAB_DAGS_BUCKET": "airflow-lab-dags-123456789012-ap-northeast-1",
             "AIRFLOW_LAB_AIRBYTE_API_URL": "",
             "AIRFLOW_LAB_AIRBYTE_CREDENTIALS_PREFIX": "",
             "AIRFLOW_LAB_STOP_TIMEOUT": "7",
@@ -294,7 +294,7 @@ class UpTests(ServicesTestCase):
         self.flag("mounted")
         self.assertEqual(self.run_script("sync-dags").returncode, 0)
         args = (self.state / "s3sync").read_text()
-        self.assertIn("s3://airflow-lab-dags-123456789012-ap-southeast-2/dags/", args)
+        self.assertIn("s3://airflow-lab-dags-123456789012-ap-northeast-1/dags/", args)
         self.assertIn("--delete", args)
 
 

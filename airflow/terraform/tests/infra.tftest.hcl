@@ -5,7 +5,7 @@ mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available
     values = {
-      names = ["ap-southeast-2a", "ap-southeast-2b"]
+      names = ["ap-northeast-1a", "ap-northeast-1b"]
     }
   }
 
@@ -60,8 +60,8 @@ run "default_dedicated_network" {
 
   assert {
     condition = (
-      aws_s3_bucket.lab["dags"].bucket == "airflow-lab-dags-123456789012-ap-southeast-2" &&
-      aws_s3_bucket.lab["logs"].bucket == "airflow-lab-logs-123456789012-ap-southeast-2" &&
+      aws_s3_bucket.lab["dags"].bucket == "airflow-lab-dags-123456789012-ap-northeast-1" &&
+      aws_s3_bucket.lab["logs"].bucket == "airflow-lab-logs-123456789012-ap-northeast-1" &&
       alltrue([for v in aws_s3_bucket_versioning.lab : v.versioning_configuration[0].status == "Enabled"])
     )
     error_message = "DAG and log buckets must exist with versioning enabled (detail design 6.5)."
@@ -96,7 +96,7 @@ run "default_dedicated_network" {
   assert {
     condition = (
       one([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st.Action if st.Sid == "DagObjectsRead"]) == ["s3:GetObject"] &&
-      one([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st.Resource if st.Sid == "OwnSecretsParameters"]) == ["arn:aws:ssm:ap-southeast-2:123456789012:parameter/airflow-lab/airflow-lab/secrets/*"] &&
+      one([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st.Resource if st.Sid == "OwnSecretsParameters"]) == ["arn:aws:ssm:ap-northeast-1:123456789012:parameter/airflow-lab/airflow-lab/secrets/*"] &&
       length([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st if st.Sid == "ReadAirbyteClientCredentials"]) == 0 &&
       !strcontains(aws_iam_role_policy.node.policy, "s3:*")
     )
@@ -119,7 +119,7 @@ run "shared_subnet_with_airbyte_tidb_dremio" {
     dremio_security_group_id             = "sg-0aaaaaaaaaaaaaaad"
     airbyte_api_url                      = "http://10.42.1.20:8000/api/public/v1"
     airbyte_credentials_parameter_prefix = "/airbyte-lab/airbyte-lab/credentials"
-    validation_s3_bucket_names           = ["airbyte-lab-destination-123456789012-ap-southeast-2"]
+    validation_s3_bucket_names           = ["airbyte-lab-destination-123456789012-ap-northeast-1"]
   }
 
   override_data {
@@ -127,7 +127,7 @@ run "shared_subnet_with_airbyte_tidb_dremio" {
     values = {
       id                = "subnet-0aaaaaaaaaaaaaaaa"
       vpc_id            = "vpc-0cccccccccccccccc"
-      availability_zone = "ap-southeast-2a"
+      availability_zone = "ap-northeast-1a"
     }
   }
 
@@ -159,8 +159,8 @@ run "shared_subnet_with_airbyte_tidb_dremio" {
   assert {
     condition = (
       one([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st.Resource if st.Sid == "ReadAirbyteClientCredentials"]) == [
-        "arn:aws:ssm:ap-southeast-2:123456789012:parameter/airbyte-lab/airbyte-lab/credentials/client-id",
-        "arn:aws:ssm:ap-southeast-2:123456789012:parameter/airbyte-lab/airbyte-lab/credentials/client-secret",
+        "arn:aws:ssm:ap-northeast-1:123456789012:parameter/airbyte-lab/airbyte-lab/credentials/client-id",
+        "arn:aws:ssm:ap-northeast-1:123456789012:parameter/airbyte-lab/airbyte-lab/credentials/client-secret",
       ] &&
       one([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st.Action if st.Sid == "ValidationObjectsRead"]) == ["s3:GetObject"]
     )
@@ -188,7 +188,7 @@ run "integration_group_in_other_vpc_is_refused" {
     target = data.aws_subnet.existing
     values = {
       vpc_id            = "vpc-0cccccccccccccccc"
-      availability_zone = "ap-southeast-2a"
+      availability_zone = "ap-northeast-1a"
     }
   }
 

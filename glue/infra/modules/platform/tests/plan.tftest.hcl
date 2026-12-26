@@ -1,6 +1,6 @@
 # Offline plan tests with a mocked AWS provider (no credentials, nothing created).
 #   cd infra/modules/platform; terraform init; terraform test
-# Requires dist/*.whl (scripts/package-library.ps1) because the Glue jobs check for them.
+# Requires dist/*.whl (scripts/package-library.sh, or .ps1 on Windows) because the Glue jobs check for them.
 
 mock_provider "aws" {
   mock_data "aws_caller_identity" {

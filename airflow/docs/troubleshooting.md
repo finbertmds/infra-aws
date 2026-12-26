@@ -2,16 +2,16 @@
 
 Chạy từ `airflow/`.
 
-```powershell
-python scripts/lab.py status --health
+```bash
+python3 scripts/lab.py status --health
 ```
 
-```powershell
-python scripts/lab.py logs --bootstrap
+```bash
+python3 scripts/lab.py logs --bootstrap
 ```
 
-```powershell
-aws ssm start-session --target (terraform -chdir=terraform output -raw instance_id)
+```bash
+aws ssm start-session --target "$(terraform -chdir=terraform output -raw instance_id)"
 ```
 
 Trên node (đặt alias cho gọn):

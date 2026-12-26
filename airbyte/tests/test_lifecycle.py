@@ -30,7 +30,7 @@ def make_cfg() -> dict:
     return {
         "schema_version": 1,
         "account_id": "123456789012",
-        "region": "ap-southeast-2",
+        "region": "ap-northeast-1",
         "name": "airbyte-lab",
         "airbyte_chart": "2.1.1",
         "abctl_version": "v0.30.4",
@@ -102,7 +102,7 @@ class FakeAws:
 
     # -- plumbing --------------------------------------------------------------------
     def __call__(self, argv, timeout):
-        assert argv[0] == "aws" and argv[-4:-2] == ["--region", "ap-southeast-2"], argv
+        assert argv[0] == "aws" and argv[-4:-2] == ["--region", "ap-northeast-1"], argv
         service, op, args = argv[1], argv[2], argv[3:-4]
         self.calls.append((service, op))
         if (service, op) in self.fail:
@@ -245,7 +245,7 @@ class FakeAws:
             "State": o["state"][0],
             "Target": json.loads(o["target"][0]),
         }
-        return {"ScheduleArn": f"arn:aws:scheduler:ap-southeast-2:123456789012:schedule/x/{name}"}
+        return {"ScheduleArn": f"arn:aws:scheduler:ap-northeast-1:123456789012:schedule/x/{name}"}
 
     def scheduler_get_schedule(self, o):
         name = o["name"][0]

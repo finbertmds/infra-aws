@@ -1,12 +1,12 @@
 # Hạ tầng Airflow lab trên AWS
 
-1 EC2 chạy Airflow 3.2.2 bằng Docker Compose (CeleryExecutor), dữ liệu trên EBS riêng, DAG và log trên S3, truy cập qua SSM, tự tắt sau 4 giờ. Region mặc định `ap-southeast-2`. **Chưa có tài nguyên nào được triển khai.** Chi tiết: [docs/architecture.md](docs/architecture.md).
+1 EC2 chạy Airflow 3.2.2 bằng Docker Compose (CeleryExecutor), dữ liệu trên EBS riêng, DAG và log trên S3, truy cập qua SSM, tự tắt sau 4 giờ. Region mặc định `ap-northeast-1`. **Chưa có tài nguyên nào được triển khai.** Chi tiết: [docs/architecture.md](docs/architecture.md).
 
 ```mermaid
 flowchart TB
-    USER["Máy của bạn<br/>python scripts/lab.py start / stop / status / tunnel<br/>http://localhost:8080"]
+    USER["Máy của bạn<br/>python3 scripts/lab.py start / stop / status / tunnel<br/>http://localhost:8080"]
 
-    subgraph AWS["AWS — ap-southeast-2"]
+    subgraph AWS["AWS — ap-northeast-1"]
         SSM["Systems Manager<br/>Session Manager · Run Command · port forwarding"]
         PARAM["Parameter Store<br/>session · lock · secrets (SecureString)<br/>đọc: client Airbyte"]
         TIMER["EventBridge Scheduler"]

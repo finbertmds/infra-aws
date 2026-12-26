@@ -5,7 +5,7 @@ mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available
     values = {
-      names    = ["ap-southeast-2a", "ap-southeast-2b", "ap-southeast-2c"]
+      names    = ["ap-northeast-1a", "ap-northeast-1b", "ap-northeast-1c"]
       zone_ids = ["apse2-az1", "apse2-az2", "apse2-az3"]
     }
   }

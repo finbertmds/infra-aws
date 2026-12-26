@@ -1,5 +1,7 @@
 # Chi phí — Airflow lab
 
+> Region triển khai mặc định đã đổi sang Tokyo (`ap-northeast-1`). Bảng dưới giữ giá tham khảo Sydney, chưa cập nhật giá Tokyo; không dùng làm dự toán Tokyo.
+
 Region ap-southeast-2, USD, on-demand, giá 2026-12-17. Nguồn và tổng toàn hệ thống: [../../data-platform-docs/cost-estimation.md](../../data-platform-docs/cost-estimation.md).
 
 | Resource | Specification | Đơn giá | 4h × 20 ngày | 8h × 20 ngày | 24/7 | Stopped |

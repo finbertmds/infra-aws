@@ -44,10 +44,10 @@ Job đang chạy và job pending: sync bị ngắt sau thời gian drain đượ
 
 ## 4. Bảo mật
 
-- Không ingress; UI/API qua SSM tunnel. Airflow vào :8000 chỉ qua rule SG→SG do stack airflow tạo.
+- Mặc định không ingress; UI/API qua SSM tunnel. Tùy chọn ALB HTTPS: [public-https.md](public-https.md). Airflow vào :8000 chỉ qua rule SG→SG do stack airflow tạo.
 - IMDSv2 bắt buộc, hop limit 3 (pod trong kind cần 2 hop thêm). Đánh đổi: mọi pod trên node dùng được instance role → role chỉ có quyền tối thiểu.
 - Không access key. Credential Airbyte do Airbyte sinh, chép sang SecureString (khóa `aws/ssm`), không vào state/user data/log.
-- `--insecure-cookies`: UI chạy HTTP sau tunnel `localhost`. Không dùng khi public.
+- `--insecure-cookies`: UI chạy HTTP sau tunnel `localhost`. Khi bật HTTPS public, values đặt lại cookie `Secure`.
 
 ## 5. Contract `lab_config`
 

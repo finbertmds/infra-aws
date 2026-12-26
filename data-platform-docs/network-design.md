@@ -57,7 +57,7 @@ Phân tích xung đột: các SG đích đều chỉ dùng resource `aws_vpc_sec
 
 | Lệnh | Cổng local → node |
 |---|---|
-| `python scripts/lab.py tunnel` trong `airflow/` | 8080 → airflow-1:8080 (bind 127.0.0.1 trên node) |
-| `python scripts/lab.py tunnel` trong `airbyte/` | 8000 → airbyte-1:8000 |
-| `python scripts/lab.py tunnel` trong `dremio/` | 9047 → dremio-1:9047 |
-| `python scripts/lab.py tunnel` trong `tidb/` | 4000 → tidb-1:4000 |
+| `python3 scripts/lab.py tunnel` trong `airflow/` | 8080 → airflow-1:8080 (bind 127.0.0.1 trên node) |
+| `python3 scripts/lab.py tunnel` trong `airbyte/` | 8000 → airbyte-1:8000 |
+| `python3 scripts/lab.py tunnel` trong `dremio/` | 9047 → dremio-1:9047 |
+| `python3 scripts/lab.py tunnel` trong `tidb/` | 4000 → tidb-1:4000 |

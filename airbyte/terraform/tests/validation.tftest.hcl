@@ -4,7 +4,7 @@ mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available
     values = {
-      names = ["ap-southeast-2a"]
+      names = ["ap-northeast-1a"]
     }
   }
 
@@ -124,4 +124,12 @@ run "bad_ingress_host" {
     airbyte_ingress_host = "http://airbyte.local:8000"
   }
   expect_failures = [var.airbyte_ingress_host]
+}
+
+run "reject_invalid_admin_email" {
+  command = plan
+  variables {
+    admin_email = "admin\"@example.com"
+  }
+  expect_failures = [var.admin_email]
 }

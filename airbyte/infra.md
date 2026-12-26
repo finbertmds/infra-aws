@@ -1,12 +1,12 @@
 # Hạ tầng Airbyte lab trên AWS
 
-1 EC2 chạy Airbyte bằng abctl (kind), dữ liệu trên EBS riêng, logs/state và destination trên S3, truy cập qua SSM, tự tắt sau 4 giờ. Region mặc định `ap-southeast-2`. **Chưa có tài nguyên nào được triển khai.** Chi tiết: [docs/architecture.md](docs/architecture.md).
+1 EC2 chạy Airbyte bằng abctl (kind), dữ liệu trên EBS riêng, logs/state và destination trên S3, truy cập qua SSM, tự tắt sau 4 giờ. Region mặc định `ap-northeast-1`. **Chưa có tài nguyên nào được triển khai.** Chi tiết: [docs/architecture.md](docs/architecture.md).
 
 ```mermaid
 flowchart TB
-    USER["Máy của bạn<br/>python scripts/lab.py start / stop / status / tunnel<br/>http://localhost:8000"]
+    USER["Máy của bạn<br/>python3 scripts/lab.py start / stop / status / tunnel<br/>http://localhost:8000"]
 
-    subgraph AWS["AWS — ap-southeast-2"]
+    subgraph AWS["AWS — ap-northeast-1"]
         SSM["Systems Manager<br/>Session Manager · Run Command · port forwarding"]
         PARAM["Parameter Store<br/>session · lock · credentials (SecureString)"]
         TIMER["EventBridge Scheduler<br/>lịch một lần / phiên"]
@@ -57,6 +57,7 @@ flowchart TB
 | Luồng | Port |
 |---|---|
 | Laptop → SSM → airbyte-1 (UI/API) | 8000 |
+| Internet → ALB → airbyte-1 (tùy chọn, `enable_public_https`) | 443 → 8000 |
 | airflow-1 → airbyte-1 (public API v1) | 8000 (rule SG→SG, tùy chọn) |
 | airbyte-1 → tidb-1 | 4000 (rule trên SG TiDB, tùy chọn) |
 | airbyte-1 → S3, Docker Hub, GitHub, SSM | 443 egress |

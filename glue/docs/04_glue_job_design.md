@@ -177,6 +177,6 @@ Config được validate (`config.parse_config`) trong unit test/CI và ở đ�
 
 ## 3. Cách chạy
 
-- Local (không cần AWS): `.\scripts\test.ps1`.
+- Local (không cần AWS): `./scripts/test.sh`.
 - Local với TiDB thật: xem `docs/08_deployment_guide.md` §6.
 - Trên AWS: `aws stepfunctions start-execution` (xem README §7).

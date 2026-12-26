@@ -5,7 +5,7 @@ mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available
     values = {
-      names = ["ap-southeast-2a", "ap-southeast-2b"]
+      names = ["ap-northeast-1a", "ap-northeast-1b"]
     }
   }
 
@@ -55,7 +55,7 @@ run "default_dedicated_network" {
   assert {
     condition = (
       aws_ebs_volume.data.encrypted && aws_ebs_volume.data.type == "gp3" && aws_ebs_volume.data.size == 100 &&
-      aws_ebs_volume.data.availability_zone == "ap-southeast-2a" && !aws_ebs_volume.data.final_snapshot
+      aws_ebs_volume.data.availability_zone == "ap-northeast-1a" && !aws_ebs_volume.data.final_snapshot
     )
     error_message = "Data volume must be an encrypted gp3 100 GiB volume in the node's AZ."
   }
@@ -77,8 +77,8 @@ run "default_dedicated_network" {
 
   assert {
     condition = (
-      aws_s3_bucket.lab["state_logs"].bucket == "airbyte-lab-state-logs-123456789012-ap-southeast-2" &&
-      aws_s3_bucket.lab["destination"].bucket == "airbyte-lab-destination-123456789012-ap-southeast-2" &&
+      aws_s3_bucket.lab["state_logs"].bucket == "airbyte-lab-state-logs-123456789012-ap-northeast-1" &&
+      aws_s3_bucket.lab["destination"].bucket == "airbyte-lab-destination-123456789012-ap-northeast-1" &&
       !aws_s3_bucket.lab["state_logs"].force_destroy
     )
     error_message = "State/logs and destination buckets are named <name>-<purpose>-<account>-<region> and keep objects on destroy."
@@ -114,7 +114,7 @@ run "default_dedicated_network" {
   assert {
     condition = (
       contains(flatten([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st.Action if st.Sid == "OwnCredentialsParameters"]), "ssm:PutParameter") &&
-      one([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st.Resource if st.Sid == "OwnCredentialsParameters"]) == "arn:aws:ssm:ap-southeast-2:123456789012:parameter/airbyte-lab/airbyte-lab/credentials/*"
+      one([for st in jsondecode(aws_iam_role_policy.node.policy).Statement : st.Resource if st.Sid == "OwnCredentialsParameters"]) == "arn:aws:ssm:ap-northeast-1:123456789012:parameter/airbyte-lab/airbyte-lab/credentials/*"
     )
     error_message = "The node may write only its own credentials parameters."
   }
@@ -180,7 +180,7 @@ run "existing_tidb_lab_subnet_with_tidb_rule" {
     values = {
       id                = "subnet-0aaaaaaaaaaaaaaaa"
       vpc_id            = "vpc-0cccccccccccccccc"
-      availability_zone = "ap-southeast-2b"
+      availability_zone = "ap-northeast-1b"
     }
   }
 
@@ -192,7 +192,7 @@ run "existing_tidb_lab_subnet_with_tidb_rule" {
   }
 
   assert {
-    condition     = length(aws_vpc.lab) == 0 && aws_instance.airbyte.subnet_id == "subnet-0aaaaaaaaaaaaaaaa" && aws_ebs_volume.data.availability_zone == "ap-southeast-2b"
+    condition     = length(aws_vpc.lab) == 0 && aws_instance.airbyte.subnet_id == "subnet-0aaaaaaaaaaaaaaaa" && aws_ebs_volume.data.availability_zone == "ap-northeast-1b"
     error_message = "With existing_subnet_id no network is created and node/volume use the subnet's AZ."
   }
 
@@ -219,7 +219,7 @@ run "tidb_security_group_in_other_vpc_is_refused" {
     target = data.aws_subnet.existing
     values = {
       vpc_id            = "vpc-0cccccccccccccccc"
-      availability_zone = "ap-southeast-2b"
+      availability_zone = "ap-northeast-1b"
     }
   }
 

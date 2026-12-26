@@ -30,7 +30,7 @@ def make_cfg() -> dict:
     return {
         "schema_version": 1,
         "account_id": "123456789012",
-        "region": "ap-southeast-2",
+        "region": "ap-northeast-1",
         "name": "airflow-lab",
         "airflow_version": "3.2.2",
         "airflow_image": "airflow-lab:3.2.2-0123456789ab",
@@ -40,7 +40,7 @@ def make_cfg() -> dict:
             for n, (key, iid) in enumerate(IDS.items(), start=10)
         },
         "ports": {"web": 8080},
-        "dags_bucket": "airflow-lab-dags-123456789012-ap-southeast-2",
+        "dags_bucket": "airflow-lab-dags-123456789012-ap-northeast-1",
         "secrets_parameter_prefix": "/airflow-lab/airflow-lab/secrets",
         "lifecycle": {
             "session_duration_minutes": 240,
@@ -103,7 +103,7 @@ class FakeAws:
 
     # -- plumbing --------------------------------------------------------------------
     def __call__(self, argv, timeout):
-        assert argv[0] == "aws" and argv[-4:-2] == ["--region", "ap-southeast-2"], argv
+        assert argv[0] == "aws" and argv[-4:-2] == ["--region", "ap-northeast-1"], argv
         service, op, args = argv[1], argv[2], argv[3:-4]
         self.calls.append((service, op))
         if (service, op) in self.fail:
@@ -246,7 +246,7 @@ class FakeAws:
             "State": o["state"][0],
             "Target": json.loads(o["target"][0]),
         }
-        return {"ScheduleArn": f"arn:aws:scheduler:ap-southeast-2:123456789012:schedule/x/{name}"}
+        return {"ScheduleArn": f"arn:aws:scheduler:ap-northeast-1:123456789012:schedule/x/{name}"}
 
     def scheduler_get_schedule(self, o):
         name = o["name"][0]

@@ -68,7 +68,7 @@ In `tiup cluster display`, giá trị PD `max-replicas` và số store PD đang 
 Chạy lệnh TiUP thủ công trên `tidb-1`:
 
 ```bash
-aws ssm start-session --target <instance-id của tidb-1> --region ap-southeast-2
+aws ssm start-session --target <instance-id của tidb-1> --region ap-northeast-1
 sudo -iu ubuntu
 ~/.tiup/bin/tiup cluster display tidb-lab
 ~/.tiup/bin/tiup ctl:v8.5.0 pd -u http://<IP PD>:2379 config show replication
@@ -119,7 +119,7 @@ Prometheus cấp metrics cho **Overview** và **Monitoring**. NgMonitoring phụ
    ```bash
    # Máy local
    terraform -chdir=terraform output -raw monitoring_scale_out_yaml
-   aws ssm start-session --target <INSTANCE_ID_TIDB_1> --region ap-southeast-2
+   aws ssm start-session --target <INSTANCE_ID_TIDB_1> --region ap-northeast-1
    ```
 
    ```bash

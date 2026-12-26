@@ -1,7 +1,7 @@
 # Local development: TiDB (single node, unistore) + optional AWS Glue container for Spark.
 #
 #   docker compose -f docker/docker-compose.yml up -d tidb
-#   $env:TIDB_HOST="127.0.0.1"; $env:TIDB_TLS="false"; .\scripts\test.ps1 -Integration
+#   TIDB_HOST=127.0.0.1 TIDB_TLS=false ./scripts/test.sh --integration
 #
 # Local data only. Never connect these containers to shared or production databases.
 name: glue-dataint-local

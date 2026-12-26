@@ -5,7 +5,7 @@ mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available
     values = {
-      names = ["ap-southeast-2a", "ap-southeast-2b", "ap-southeast-2c"]
+      names = ["ap-northeast-1a", "ap-northeast-1b", "ap-northeast-1c"]
     }
   }
 
@@ -24,6 +24,11 @@ variables {
 
 run "default_three_nodes" {
   command = plan
+
+  assert {
+    condition     = var.region == "ap-northeast-1"
+    error_message = "Default region must be Tokyo (ap-northeast-1)."
+  }
 
   assert {
     condition     = toset(keys(aws_instance.node)) == toset(["pd-1", "tikv-1", "tidb-1"])
@@ -50,7 +55,7 @@ run "default_three_nodes" {
   }
 
   assert {
-    condition     = aws_subnet.public.availability_zone == "ap-southeast-2a" && aws_subnet.public.map_public_ip_on_launch
+    condition     = aws_subnet.public.availability_zone == "ap-northeast-1a" && aws_subnet.public.map_public_ip_on_launch
     error_message = "Subnet must be public and in the first available AZ."
   }
 
@@ -150,7 +155,7 @@ run "explicit_ami_and_az" {
 
   variables {
     ami_id            = "ami-0fedcba9876543210"
-    availability_zone = "ap-southeast-2b"
+    availability_zone = "ap-northeast-1b"
   }
 
   assert {
@@ -164,7 +169,7 @@ run "explicit_ami_and_az" {
   }
 
   assert {
-    condition     = aws_subnet.public.availability_zone == "ap-southeast-2b"
+    condition     = aws_subnet.public.availability_zone == "ap-northeast-1b"
     error_message = "availability_zone override must be used."
   }
 }
