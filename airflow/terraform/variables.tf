@@ -376,7 +376,7 @@ variable "airbyte_api_url" {
 }
 
 variable "airbyte_credentials_parameter_prefix" {
-  description = "SSM path where the airbyte stack stores client-id/client-secret (airbyte output credentials_parameter_prefix). The node reads them at every start to build the airbyte_default connection."
+  description = "SSM path where the airbyte stack stores client-id/client-secret (airbyte output credentials_parameter_prefix). The node reads them at every start to build the airbyte_default connection. Leave null when Airbyte runs with auth_enabled = false: airbyte_default then calls the API without a token."
   type        = string
   default     = null
 

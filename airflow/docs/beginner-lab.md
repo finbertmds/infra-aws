@@ -151,6 +151,14 @@ airbyte_credentials_parameter_prefix = "<Airbyte credentials_parameter_prefix>"
 validation_s3_bucket_names           = ["<Airbyte destination_bucket_name>"]
 ```
 
+Nếu Airflow bật `enable_public_https`, thêm một dải trống **trong VPC Airbyte** cho subnet ALB thứ hai. Mặc định `10.45.2.0/24` thuộc VPC riêng của Airflow nên apply sẽ báo `alb_subnet_cidr must be inside the existing lab VPC`. Với VPC Airbyte mặc định, `10.44.1.0/24` là subnet node và `10.44.2.0/24` là ALB của Airbyte:
+
+```hcl
+https_alb_subnet_cidr = "10.44.3.0/24"
+```
+
+Nếu Airbyte đặt `auth_enabled = false`, **bỏ dòng** `airbyte_credentials_parameter_prefix`: Airbyte khi đó không có endpoint cấp token và `trigger_sync` sẽ lỗi `404 from token endpoint`. Bật lại auth thì thêm lại dòng này.
+
 Không chép dấu `<...>` nguyên vào cấu hình. Các biến này cho phép Terraform tạo rule SG, cấp quyền đọc credential SSM và đọc S3. Không cần mở ingress ra Internet.
 
 Nếu Airflow đã triển khai để làm Lab 1, xem kỹ plan: chuyển subnet/VPC có thể thay EC2 và tài nguyên mạng. Sao lưu dữ liệu cần giữ theo README trước khi áp dụng; nếu hai stack đã dùng chung subnet thì giữ cấu hình mạng hiện có. Có thể dùng subnet TiDB chung theo [hướng dẫn triển khai nền tảng](../../data-platform-docs/deployment-guide.md).
@@ -203,6 +211,7 @@ Task kiểm tra S3 hiện chỉ xác nhận prefix có object; nó chưa xác nh
 | Task queued lâu | `python3 scripts/lab.py health`, worker/Redis và log service |
 | Airbyte connection lỗi | Private URL, cùng mạng/route, rule SG 8000, credential SSM |
 | `trigger_sync` lỗi | Variable phải là UUID connection Airbyte |
+| `404 from token endpoint` | Airbyte `auth_enabled = false`: bỏ `airbyte_credentials_parameter_prefix`, apply rồi `configure`. Nếu auth đang bật: credential SSM là của bản cài Airbyte cũ |
 | S3 AccessDenied hoặc không có object | IAM `validation_s3_bucket_names`, đúng URI/prefix |
 
 Khi DAG/job kết thúc, dừng Airflow trước; sau đó dừng Airbyte từ thư mục của nó:

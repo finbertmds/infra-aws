@@ -197,7 +197,15 @@ ensure_secrets() {
 
 airbyte_connection_json() {
   # Prints the AIRFLOW_CONN_AIRBYTE_DEFAULT value, or nothing when not configured.
-  [ -n "$AIRBYTE_API_URL" ] && [ -n "$AIRBYTE_CREDENTIALS_PREFIX" ] || return 0
+  [ -n "$AIRBYTE_API_URL" ] || return 0
+  if [ -z "$AIRBYTE_CREDENTIALS_PREFIX" ]; then
+    # Airbyte with auth disabled has no token endpoint (404): without login and
+    # password the Airbyte provider calls the API unauthenticated.
+    AB_URL="$AIRBYTE_API_URL" "$PYTHON" -c '
+import json, os
+print(json.dumps({"conn_type": "airbyte", "host": os.environ["AB_URL"]}, separators=(",", ":")))'
+    return 0
+  fi
   local cid secret
   cid=$("$AWS" ssm get-parameter --region "$REGION" --name "$AIRBYTE_CREDENTIALS_PREFIX/client-id" --with-decryption \
     --query Parameter.Value --output text 2>/dev/null || true)

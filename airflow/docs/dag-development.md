@@ -30,6 +30,8 @@ Thủ công (Admin → Connections → +):
 | Token URL (schema) | `/api/public/v1/applications/token` |
 | Client ID / Client Secret | từ `/airbyte-lab/<name>/credentials/client-id`, `client-secret` |
 
+Nếu Airbyte chạy với `auth_enabled = false`: để trống Token URL, Client ID và Client Secret (Terraform: bỏ `airbyte_credentials_parameter_prefix`). Airbyte không có endpoint cấp token ở chế độ này.
+
 Biến môi trường có ưu tiên cao hơn connection trong DB khi trùng id.
 
 ## Variables cho DAG mẫu

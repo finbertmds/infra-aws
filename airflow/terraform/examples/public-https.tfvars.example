@@ -5,7 +5,7 @@ https_domain_name    = "airflow.finbert.ngo"
 cloudflare_zone_name = "finbert.ngo"
 
 # Subnet trống trong VPC lab, khác subnet node 10.45.1.0/24.
-# Nếu dùng existing_subnet_id (VPC TiDB), thay bằng dải trống trong VPC đó, ví dụ 10.42.x.0/24,
+# Nếu dùng existing_subnet_id, thay bằng dải trống trong VPC đó (VPC Airbyte: 10.44.3.0/24; VPC TiDB: 10.42.x.0/24),
 # và khác dải mà Airbyte/Dremio đã dùng cho ALB của chúng.
 https_alb_subnet_cidr = "10.45.2.0/24"
 

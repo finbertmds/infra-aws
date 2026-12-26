@@ -268,6 +268,15 @@ class UpTests(ServicesTestCase):
         })
         self.assertNotIn("airbyte-client-secret", proc.stdout + proc.stderr)
 
+    def test_airbyte_without_auth_gets_a_connection_without_credentials(self):
+        self.flag("mounted")
+        self.set_health(HEALTHY)
+        self.write_env(AIRFLOW_LAB_AIRBYTE_API_URL="http://10.44.1.20:8000/api/public/v1")
+        proc = self.run_script("up")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        line = next(l for l in (self.data / "secrets" / "airflow.env").read_text().splitlines() if l.startswith("AIRFLOW_CONN_AIRBYTE_DEFAULT="))
+        self.assertEqual(json.loads(line.split("=", 1)[1]), {"conn_type": "airbyte", "host": "http://10.44.1.20:8000/api/public/v1"})
+
     def test_missing_airbyte_credentials_only_warn(self):
         self.flag("mounted")
         self.set_health(HEALTHY)
