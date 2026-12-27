@@ -270,3 +270,9 @@ variable "alarm_emails" {
   type    = list(string)
   default = []
 }
+
+variable "exec_services" {
+  description = "ECS services with ECS Exec enabled (used by scripts/db_tunnel.sh). Only the dev root sets it."
+  type        = set(string)
+  default     = []
+}

@@ -232,6 +232,18 @@ data "aws_iam_policy_document" "task" {
   }
 
   dynamic "statement" {
+    for_each = contains(var.exec_services, each.key) ? [1] : []
+    content {
+      sid = "EcsExec"
+      actions = [
+        "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel",
+      ]
+      resources = ["*"] # no resource-level permissions
+    }
+  }
+
+  dynamic "statement" {
     for_each = var.enable_xray ? [1] : []
     content {
       sid       = "XRay"
@@ -303,6 +315,7 @@ resource "aws_ecs_service" "this" {
   platform_version                   = "LATEST"
   propagate_tags                     = "SERVICE"
   enable_ecs_managed_tags            = true
+  enable_execute_command             = contains(var.exec_services, each.key)
   health_check_grace_period_seconds  = each.value.load_balanced ? 30 : null
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200

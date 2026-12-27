@@ -20,6 +20,7 @@ module "platform" {
   api                 = var.api
   queues              = var.queues
   consumers           = var.consumers
+  exec_services       = var.exec_services
   schedules           = var.schedules
   enable_xray         = var.enable_xray
   log_retention_days  = var.log_retention_days

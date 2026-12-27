@@ -56,7 +56,7 @@ ai-platform/
 │   ├── shared/                # ECR + IAM user và role cho GitLab CI
 │   ├── modules/               # network, database, queues, alb, ecs, scheduler, edge, observability, platform, ci_access
 │   └── environments/{dev,prod}/
-├── scripts/                   # deploy.sh, smoke_e2e.py, local_resilience.py
+├── scripts/                   # deploy.sh, db_tunnel.sh, smoke_e2e.py, local_resilience.py
 ├── docs/references.md
 └── .gitlab-ci.yml
 ```
@@ -314,6 +314,28 @@ CI vào AWS bằng access key nên GitLab chỉ có trong LAN hoặc chạy HTTP
 | RDS | Trong VPC; SG của DB chỉ nhận từ SG của workload có `db_access ≠ none` |
 
 `nat_mode = "none"` chỉ hợp lệ khi đủ endpoint `ecr.api`, `ecr.dkr`, `logs`, `secretsmanager`, `sqs` (precondition kiểm tra).
+
+### Truy cập RDS dev bằng DBeaver (TLS)
+
+RDS không có địa chỉ public. Dev bật ECS Exec cho service `worker` (`exec_services` trong `infra/environments/dev`, đặt `[]` để tắt) để mở tunnel SSM qua task đang chạy; prod không có tùy chọn này. Cần `session-manager-plugin`.
+
+```bash
+curl -fo ~/rds-global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+```
+
+```bash
+scripts/db_tunnel.sh
+```
+
+Giữ cửa sổ đó mở. Copy mật khẩu quản trị vào clipboard trên macOS (RDS tự đổi mật khẩu này định kỳ):
+
+```bash
+aws secretsmanager get-secret-value --region ap-northeast-1 --secret-id "$(aws rds describe-db-instances --region ap-northeast-1 --db-instance-identifier aip-dev --query 'DBInstances[0].MasterUserSecret.SecretArn' --output text)" --query SecretString --output text | jq -j .password | pbcopy
+```
+
+DBeaver: host `localhost`, port `15432`, database `aiplatform`, user `postgres_admin`; tab SSL chọn CA certificate là file vừa tải và SSL mode `verify-ca` (`verify-full` so tên máy chủ nên không khớp `localhost`). Tunnel ngắt khi task bị thay, ví dụ sau khi deploy.
+
+> Ai có quyền `ssm:StartSession` hoặc `ecs:ExecuteCommand` trên cluster dev đều vào được task `worker` và mạng của database.
 
 ### CloudFront, ALB và SSE
 

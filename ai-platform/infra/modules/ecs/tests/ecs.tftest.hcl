@@ -92,6 +92,33 @@ run "one_image_command_per_workload_and_secrets" {
   }
 }
 
+run "exec_is_off_by_default" {
+  command = plan
+  assert {
+    condition     = alltrue([for s in aws_ecs_service.this : !s.enable_execute_command])
+    error_message = "ECS Exec must be opt-in"
+  }
+}
+
+run "exec_only_for_listed_services" {
+  command = plan
+  variables {
+    exec_services = ["worker"]
+  }
+  assert {
+    condition     = aws_ecs_service.this["worker"].enable_execute_command && !aws_ecs_service.this["api"].enable_execute_command
+    error_message = "only the listed service gets ECS Exec"
+  }
+}
+
+run "exec_rejects_unknown_service" {
+  command = plan
+  variables {
+    exec_services = ["wroker"]
+  }
+  expect_failures = [var.exec_services]
+}
+
 run "backlog_scaling_handles_missing_data" {
   command = plan
   assert {

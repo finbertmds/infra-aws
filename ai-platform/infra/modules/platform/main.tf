@@ -182,6 +182,7 @@ module "ecs" {
   alb_resource_label    = "${module.alb.arn_suffix}/${module.alb.target_group_arn_suffix}"
   log_retention_days    = var.log_retention_days
   enable_xray           = var.enable_xray
+  exec_services         = var.exec_services
   db = {
     host              = module.database.address
     port              = module.database.port

@@ -162,3 +162,14 @@ variable "create_services" {
   type        = bool
   default     = true
 }
+
+variable "exec_services" {
+  description = "Services with ECS Exec (shell / SSM tunnel into the running task). Keep empty in prod."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = length(setsubtract(var.exec_services, keys(var.workloads))) == 0
+    error_message = "exec_services must be names of existing workloads."
+  }
+}
