@@ -17,7 +17,7 @@ terraform {
 
 variable "region" {
   type    = string
-  default = "ap-southeast-2"
+  default = "ap-northeast-1"
 }
 
 variable "state_bucket_name" {

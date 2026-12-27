@@ -27,7 +27,7 @@ os.environ.update({
     "AUTH_SECRET": "test-secret-" + "x" * 32,
     "DEMO_AUTH": "true",
     "LLM_PROVIDER": "fake",
-    "AWS_REGION": "ap-southeast-2",
+    "AWS_REGION": "ap-northeast-1",
     "AWS_ACCESS_KEY_ID": "testing",
     "AWS_SECRET_ACCESS_KEY": "testing",
     "DB_HOST": TEST_PG["host"],
@@ -88,7 +88,7 @@ def sqs(database):
     with mock_aws():
         import boto3
 
-        client = boto3.client("sqs", region_name="ap-southeast-2")
+        client = boto3.client("sqs", region_name="ap-northeast-1")
         for name in ("reports", "catalog", "tracking"):
             url = client.create_queue(QueueName=f"test-{name}")["QueueUrl"]
             os.environ[f"QUEUE_URL_{name.upper()}"] = url

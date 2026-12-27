@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 800
 
     # --- SQS ---
-    aws_region: str = "ap-southeast-2"
+    aws_region: str = "ap-northeast-1"
     sqs_endpoint_url: str | None = None
     queue_url_reports: str | None = None
     queue_url_catalog: str | None = None

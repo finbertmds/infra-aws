@@ -107,7 +107,7 @@ def main() -> None:
     body = json.dumps({"v": 1, "job_id": job["id"], "type": "generate_report"})
     sh("exec", "-T", "api", "python", "-c",
        "import boto3,os,sys; boto3.client('sqs', endpoint_url=os.environ['SQS_ENDPOINT_URL'], "
-       "region_name='ap-southeast-2').send_message(QueueUrl=os.environ['QUEUE_URL_REPORTS'], MessageBody=sys.argv[1])",
+       "region_name='ap-northeast-1').send_message(QueueUrl=os.environ['QUEUE_URL_REPORTS'], MessageBody=sys.argv[1])",
        body)
     time.sleep(4)
     attempts = psql(f"SELECT attempts FROM app.jobs WHERE id = '{job['id']}'")

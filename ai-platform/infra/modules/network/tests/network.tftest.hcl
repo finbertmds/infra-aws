@@ -1,9 +1,9 @@
 mock_provider "aws" {
   mock_data "aws_availability_zones" {
-    defaults = { names = ["ap-southeast-2a", "ap-southeast-2b", "ap-southeast-2c"] }
+    defaults = { names = ["ap-northeast-1a", "ap-northeast-1c", "ap-northeast-1d"] }
   }
   mock_data "aws_region" {
-    defaults = { region = "ap-southeast-2" }
+    defaults = { region = "ap-northeast-1" }
   }
 }
 
@@ -42,7 +42,7 @@ run "per_az_nat_and_endpoints" {
     error_message = "per_az: one NAT per AZ"
   }
   assert {
-    condition     = length(aws_vpc_endpoint.interface) == 6 && aws_vpc_endpoint.interface["bedrock-runtime"].service_name == "com.amazonaws.ap-southeast-2.bedrock-runtime"
+    condition     = length(aws_vpc_endpoint.interface) == 6 && aws_vpc_endpoint.interface["bedrock-runtime"].service_name == "com.amazonaws.ap-northeast-1.bedrock-runtime"
     error_message = "interface endpoints created per service"
   }
 }

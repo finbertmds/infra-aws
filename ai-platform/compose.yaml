@@ -20,8 +20,8 @@ x-app: &app
     PUBLIC_BASE_URL: http://localhost:8080
     LLM_PROVIDER: ${LLM_PROVIDER:-fake}
     BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
-    BEDROCK_REGION: ${BEDROCK_REGION:-ap-southeast-2}
-    AWS_REGION: ${AWS_REGION:-ap-southeast-2}
+    BEDROCK_REGION: ${BEDROCK_REGION:-ap-northeast-1}
+    AWS_REGION: ${AWS_REGION:-ap-northeast-1}
     AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-local}
     AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-local}
     SQS_ENDPOINT_URL: http://elasticmq:9324

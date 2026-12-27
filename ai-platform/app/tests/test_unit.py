@@ -96,17 +96,17 @@ class _StubBedrock:
 
 async def test_bedrock_converse_stream_request_shape():
     stub = _StubBedrock()
-    model = BedrockChatModel("au.anthropic.claude-haiku-4-5-20251001-v1:0", "ap-southeast-2", client=stub)
+    model = BedrockChatModel("jp.anthropic.claude-haiku-4-5-20251001-v1:0", "ap-northeast-1", client=stub)
     text = "".join([t async for t in model.stream("be brief", [{"role": "user", "content": "hi"}])])
     assert text == "Xin chào"
-    assert stub.request["modelId"].startswith("au.anthropic")
+    assert stub.request["modelId"].startswith("jp.anthropic")
     assert stub.request["system"] == [{"text": "be brief"}]
     assert stub.request["messages"] == [{"role": "user", "content": [{"text": "hi"}]}]
 
 
 def test_bedrock_requires_model_id():
     with pytest.raises(RuntimeError):
-        BedrockChatModel("", "ap-southeast-2", client=object())
+        BedrockChatModel("", "ap-northeast-1", client=object())
 
 
 async def test_openai_compat_stream():

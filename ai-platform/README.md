@@ -1,6 +1,6 @@
 # AI Platform trên AWS (ECS Fargate, LangGraph, Bedrock, MCP)
 
-Bản triển khai chạy được cho kiến trúc "AI Platform Architecture on AWS": CloudFront → ALB nội bộ → API trên Fargate (FastAPI + LangGraph + MCP) → Bedrock và RDS PostgreSQL, SQS worker, task chạy theo lịch EventBridge Scheduler, GitLab CI dùng OIDC. Region mặc định là `ap-southeast-2` và đổi được qua biến `region`. Nguồn mẫu cho từng khối nằm trong [docs/references.md](docs/references.md).
+Bản triển khai chạy được cho kiến trúc "AI Platform Architecture on AWS": CloudFront → ALB nội bộ → API trên Fargate (FastAPI + LangGraph + MCP) → Bedrock và RDS PostgreSQL, SQS worker, task chạy theo lịch EventBridge Scheduler, GitLab CI dùng OIDC. Region mặc định là `ap-northeast-1` và đổi được qua biến `region`. Nguồn mẫu cho từng khối nằm trong [docs/references.md](docs/references.md).
 
 ```mermaid
 flowchart LR

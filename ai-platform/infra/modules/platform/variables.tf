@@ -135,7 +135,7 @@ variable "schedules" {
 
 variable "schedule_timezone" {
   type    = string
-  default = "Australia/Sydney"
+  default = "Asia/Tokyo"
 }
 
 variable "stuck_job_minutes" {

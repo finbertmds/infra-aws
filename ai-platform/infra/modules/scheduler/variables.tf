@@ -29,7 +29,7 @@ variable "schedules" {
 
 variable "timezone" {
   type    = string
-  default = "Australia/Sydney"
+  default = "Asia/Tokyo"
 }
 
 variable "alarm_topic_arn" {

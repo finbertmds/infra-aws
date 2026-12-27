@@ -1,6 +1,6 @@
 mock_provider "aws" {
   mock_data "aws_region" {
-    defaults = { region = "ap-southeast-2" }
+    defaults = { region = "ap-northeast-1" }
   }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012" }
@@ -15,7 +15,7 @@ variables {
   environment = "dev"
   vpc_id      = "vpc-123"
   subnet_ids  = ["subnet-a", "subnet-b"]
-  image       = "123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/aip/app@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  image       = "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/aip/app@sha256:1111111111111111111111111111111111111111111111111111111111111111"
   workloads = {
     api      = { kind = "service", command = ["api"], load_balanced = true, auth_secret = true, bedrock = true, queues_send = ["reports"], autoscaling = "cpu", min_count = 2, desired_count = 2 }
     worker   = { kind = "service", command = ["worker", "--queue", "reports"], queues_consume = ["reports"], autoscaling = "backlog" }
@@ -27,19 +27,19 @@ variables {
     port              = 5432
     name              = "aiplatform"
     app_user          = "app_runtime"
-    app_secret_arn    = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:app"
-    master_secret_arn = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:master"
+    app_secret_arn    = "arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:app"
+    master_secret_arn = "arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:master"
     security_group_id = "sg-db"
   }
-  auth_secret_arn = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:auth"
+  auth_secret_arn = "arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:auth"
   queues = {
     reports = {
-      url  = "https://sqs.ap-southeast-2.amazonaws.com/123456789012/aip-test-reports", arn = "arn:aws:sqs:ap-southeast-2:123456789012:aip-test-reports"
-      name = "aip-test-reports", dlq_url = "u", dlq_arn = "arn:aws:sqs:ap-southeast-2:123456789012:aip-test-reports-dlq", dlq_name = "aip-test-reports-dlq", visibility_timeout = 120
+      url  = "https://sqs.ap-northeast-1.amazonaws.com/123456789012/aip-test-reports", arn = "arn:aws:sqs:ap-northeast-1:123456789012:aip-test-reports"
+      name = "aip-test-reports", dlq_url = "u", dlq_arn = "arn:aws:sqs:ap-northeast-1:123456789012:aip-test-reports-dlq", dlq_name = "aip-test-reports-dlq", visibility_timeout = 120
     }
   }
-  bedrock_resource_arns = ["arn:aws:bedrock:ap-southeast-2::foundation-model/anthropic.claude-haiku"]
-  alb_target_group_arn  = "arn:aws:elasticloadbalancing:ap-southeast-2:123456789012:targetgroup/x/1"
+  bedrock_resource_arns = ["arn:aws:bedrock:ap-northeast-1::foundation-model/anthropic.claude-haiku"]
+  alb_target_group_arn  = "arn:aws:elasticloadbalancing:ap-northeast-1:123456789012:targetgroup/x/1"
   alb_security_group_id = "sg-alb"
   alb_resource_label    = "app/x/1/targetgroup/x/1"
 }
@@ -111,7 +111,7 @@ run "backlog_scaling_handles_missing_data" {
 run "image_must_be_digest" {
   command = plan
   variables {
-    image = "123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/aip/app:latest"
+    image = "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/aip/app:latest"
   }
   expect_failures = [var.image]
 }

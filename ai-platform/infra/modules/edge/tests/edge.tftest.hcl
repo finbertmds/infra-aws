@@ -15,9 +15,9 @@ variables {
   name                  = "aip-test"
   vpc_id                = "vpc-123"
   internet_gateway_id   = "igw-123"
-  alb_arn               = "arn:aws:elasticloadbalancing:ap-southeast-2:123456789012:loadbalancer/app/aip-test/1"
-  alb_dns_name          = "internal-aip-test.ap-southeast-2.elb.amazonaws.com"
-  alb_listener_arn      = "arn:aws:elasticloadbalancing:ap-southeast-2:123456789012:listener/app/aip-test/1/2"
+  alb_arn               = "arn:aws:elasticloadbalancing:ap-northeast-1:123456789012:loadbalancer/app/aip-test/1"
+  alb_dns_name          = "internal-aip-test.ap-northeast-1.elb.amazonaws.com"
+  alb_listener_arn      = "arn:aws:elasticloadbalancing:ap-northeast-1:123456789012:listener/app/aip-test/1/2"
   alb_security_group_id = "sg-alb"
 }
 
