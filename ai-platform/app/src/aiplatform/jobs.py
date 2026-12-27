@@ -82,6 +82,11 @@ JOB_COLUMNS = ("id, owner, type, params, status, result, error, attempts, idempo
                "created_at, updated_at, started_at, finished_at")
 
 
+def is_enabled(job_type: str) -> bool:
+    """Terraform only injects QUEUE_URL_<X> when the consumer service is enabled."""
+    return bool(getattr(get_settings(), f"queue_url_{JOB_QUEUES[job_type]}", None))
+
+
 async def create_job(
     pool: AsyncConnectionPool,
     publisher: Publisher | None,
@@ -94,8 +99,7 @@ async def create_job(
     clean = validate_params(job_type, params)
     job_id = uuid.uuid4()
     queue = JOB_QUEUES[job_type]
-    if publisher is not None and not getattr(get_settings(), f"queue_url_{queue}", None):
-        # Terraform only injects QUEUE_URL_<X> when the consumer service is enabled.
+    if publisher is not None and not is_enabled(job_type):
         raise JobError(f"job type {job_type!r} is not enabled in this environment")
     async with pool.connection() as conn, conn.transaction():
         row = await (await conn.execute(

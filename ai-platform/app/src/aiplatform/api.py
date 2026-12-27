@@ -7,6 +7,7 @@ Contract (identical locally behind nginx and on AWS behind CloudFront -> ALB):
   GET  /api/readyz                       DB check
   POST /api/auth/demo-token              only when DEMO_AUTH=true
   GET  /api/me
+  GET  /api/commands                     slash commands for the chat input
   POST /api/chat                         SSE: thread, token*, confirm?, done | error
   POST /api/threads/{id}/resume          SSE, resumes the interrupt of that thread
   GET  /api/threads, /api/threads/{id}
@@ -37,7 +38,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 
-from . import jobs
+from . import commands, jobs
 from .auth import AuthError, issue_token, require_user
 from .config import Settings, get_settings
 from .db import close_pool, get_pool, open_pool
@@ -170,6 +171,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/me")
     async def me(user: str = Depends(require_user)) -> dict[str, str]:
         return {"user": user}
+
+    @app.get("/api/commands")
+    async def list_commands(user: str = Depends(require_user)) -> list[dict[str, str]]:
+        return [{"name": c.name, "description": c.description, "args_hint": c.args_hint}
+                for c in commands.available()]
 
     @app.get("/.well-known/oauth-protected-resource")
     async def protected_resource() -> dict[str, Any]:

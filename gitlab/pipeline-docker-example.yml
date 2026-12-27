@@ -1,0 +1,29 @@
+# Mẫu build và push Docker image trên runner Mac mini.
+# Chép thành .gitlab-ci.yml ở thư mục gốc của repo (cần có Dockerfile).
+#
+# Tạo biến trong Settings > CI/CD > Variables (Protected; mật khẩu thêm Masked):
+#   REGISTRY_HOST      ví dụ docker.io
+#   REGISTRY_USER
+#   REGISTRY_PASSWORD  nên dùng access token thay cho mật khẩu
+#   IMAGE              tên đầy đủ, không kèm tag, ví dụ docker.io/<user>/<app>
+# GitLab này tắt registry riêng nên image phải push ra registry bên ngoài.
+# Dùng ECR: xem job build-image trong ai-platform/.gitlab-ci.yml.
+stages: [build]
+
+build-image:
+  stage: build
+  tags: [macmini, arm64, docker]
+  image: docker:28
+  # Giữ đúng tên này: runner chỉ cho phép docker:28-dind chạy privileged.
+  services: ["docker:28-dind"]
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+    # Server Intel/AMD: linux/amd64. Server ARM (Graviton): linux/arm64, build nhanh hơn.
+    PLATFORM: linux/amd64
+  rules:
+    # Biến Protected chỉ có trên nhánh/tag protected. Thiếu biến thì bỏ qua job.
+    - if: $CI_COMMIT_REF_PROTECTED == "true" && $REGISTRY_HOST && $REGISTRY_USER && $REGISTRY_PASSWORD && $IMAGE
+  script:
+    - echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin "$REGISTRY_HOST"
+    - docker build --platform "$PLATFORM" -t "$IMAGE:$CI_COMMIT_SHORT_SHA" .
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"

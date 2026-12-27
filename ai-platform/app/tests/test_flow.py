@@ -310,3 +310,37 @@ async def test_lookup_reports_only_shows_own_results(settings, sqs):
         assert "Không tìm thấy báo cáo 00000000" in await ask(c, owner, "xem báo cáo 00000000")
         assert "Không tìm thấy" in await ask(c, other, f"xem báo cáo {job_id}")
         assert "chưa có báo cáo nào" in await ask(c, other, "xem báo cáo")
+
+
+async def test_slash_commands(settings, sqs, monkeypatch):
+    async with api_client(settings) as c:
+        assert (await c.get("/api/commands")).status_code == 401
+        h = await token(c, "slash-user")
+        async with get_pool().connection() as conn:
+            await HANDLERS["catalog_sync"](conn, {}, {})
+            await HANDLERS["tracking_ingest"](conn, {}, {})
+
+        reply = await ask(c, h, "/san-pham mug")
+        assert "MUG-LOGO" in reply and "CAP-NAVY" not in reply
+        reply = await ask(c, h, "/san-pham hết hàng")
+        assert "CAP-NAVY" in reply and "MUG-LOGO" not in reply
+        assert "SHP-1001, hiện tại: delivered" in await ask(c, h, "/van-don SHP-1001")
+        assert "chưa có báo cáo nào" in await ask(c, h, "/bao-cao")
+        assert "Cách dùng: /tao-bao-cao" in await ask(c, h, "/tao-bao-cao 500")
+        assert "/dong-bo-van-don" in await ask(c, h, "/tro-giup")
+        assert (await c.get("/api/jobs", headers=h)).json() == []
+
+        events = await sse_post(c, "/api/chat", {"message": "/tao-bao-cao 3"}, h)
+        interrupt = next(d["interrupt"] for e, d in events if e == "confirm")
+        assert interrupt["job_type"] == "generate_report" and interrupt["params"] == {"period_days": 3}
+        await sse_post(c, f"/api/threads/{events[0][1]['thread_id']}/resume", {"approved": True}, h)
+        created = (await c.get("/api/jobs", headers=h)).json()
+        assert [(j["type"], j["params"]) for j in created] == [("generate_report", {"period_days": 3})]
+
+        names = [x["name"] for x in (await c.get("/api/commands", headers=h)).json()]
+        assert "san-pham" in names and "dong-bo-van-don" in names
+        from aiplatform.config import get_settings
+
+        monkeypatch.setattr(get_settings(), "queue_url_tracking", None)
+        names = [x["name"] for x in (await c.get("/api/commands", headers=h)).json()]
+        assert "dong-bo-van-don" not in names and "van-don" in names

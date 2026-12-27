@@ -48,6 +48,23 @@ Các câu này trả lời ngay, không cần xác nhận.
 | 14 | `xin chào` | Chat thường, không tra dữ liệu |
 | 15 | `xem báo cáo` với user id khác | Chưa có báo cáo nào |
 
+## Lệnh `/`
+
+Gõ `/` trong ô chat để hiện menu, dùng `↑` `↓` rồi `Tab` hoặc `Enter` để chọn, `Esc` để đóng. Chọn lệnh chỉ điền vào ô nhập; bấm `Enter` lần nữa để gửi. Lệnh gọi thẳng tool, không qua dò từ khóa.
+
+| Lệnh | Tương đương | Xác nhận |
+| --- | --- | --- |
+| `/san-pham [mã, tên hoặc hết hàng]` | Câu 5, 6, 7 | không |
+| `/van-don [mã SHP-...]` | Câu 8, 9 | không |
+| `/bao-cao [id báo cáo]` | Câu 10, 11 | không |
+| `/job` | Câu 4 | không |
+| `/tao-bao-cao [số ngày 1-90]` | Câu 3, mặc định 7 ngày | có |
+| `/dong-bo-san-pham` | Câu 1 | có |
+| `/dong-bo-van-don` | Câu 2 | có |
+| `/tro-giup` | Liệt kê các lệnh | không |
+
+Lệnh lạ hoặc tham số sai chỉ trả về hướng dẫn, không tạo job. Lệnh tạo job có worker đang tắt sẽ không hiện trong menu.
+
 ## Khi kết quả không như mong đợi
 
 - **"Chưa có dữ liệu sản phẩm" hoặc "Chưa có dữ liệu vận đơn":** job ở bước 1 chưa chạy xong hoặc chưa được xác nhận.

@@ -2,6 +2,9 @@
 
 route -> read_tool | write_tool | (chat) -> respond
 
+A message starting with ``/`` is a slash command (``commands.py``) that names its
+tool directly; anything else is routed by keywords.
+
 * ``read_tool`` runs one read-only lookup chosen by ``classify``: the caller's
   jobs (same logic as ``GET /api/jobs`` and the MCP ``list_my_jobs`` tool), the
   caller's report results, products or shipments (``lookups.py``).
@@ -34,7 +37,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from psycopg_pool import AsyncConnectionPool
 
-from . import jobs, lookups
+from . import commands, jobs, lookups
 from .llm import ChatModel
 from .queue import Publisher
 
@@ -77,7 +80,9 @@ class GraphDeps:
 
 
 def classify(text: str) -> str:
-    """Keyword routing; the first match wins. Anything but write/chat is a ``READERS`` key."""
+    """Slash command, else keywords (first match wins). Anything but write/chat is a ``READERS`` key."""
+    if (invocation := commands.parse_command(text)) is not None:
+        return invocation.route
     if CREATE_REPORT.search(text):
         return "write"
     if REPORT_WORDS.search(text) and REPORT_READ_WORDS.search(text):
@@ -99,15 +104,26 @@ async def _recent_jobs(pool: AsyncConnectionPool, owner: str, text: str) -> str:
     return jobs.summarize_jobs(await jobs.list_jobs(pool, owner, limit=10))
 
 
+async def _help(pool: AsyncConnectionPool, owner: str, text: str) -> str:
+    return commands.help_text(text)
+
+
 READERS: dict[str, Callable[[AsyncConnectionPool, str, str], Awaitable[str]]] = {
     "jobs": _recent_jobs,
     "reports": lookups.reports,
     "shipments": lookups.shipments,
     "products": lookups.products,
+    commands.HELP_ROUTE: _help,
 }
 
 
 def propose_job(text: str) -> tuple[str, dict[str, Any]]:
+    invocation = commands.parse_command(text)
+    if invocation and invocation.command and invocation.command.job_type:
+        job_type = invocation.command.job_type
+        if job_type == "generate_report":
+            return job_type, {"period_days": invocation.report_days}
+        return job_type, {"source": "fixture"}
     lowered = text.lower()
     if "catalog" in lowered or "sản phẩm" in lowered:
         return "catalog_sync", {"source": "fixture"}
@@ -127,7 +143,11 @@ def build_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver | None):
 
     async def read_tool(state: AssistantState, config: RunnableConfig) -> dict[str, Any]:
         user = config["configurable"]["user_id"]
-        return {"tool_result": await READERS[state["route"]](deps.pool, user, _last_user(state))}
+        text = _last_user(state)
+        invocation = commands.parse_command(text)
+        if invocation and state["route"] != commands.HELP_ROUTE:
+            text = invocation.args  # the command name itself is not a search term
+        return {"tool_result": await READERS[state["route"]](deps.pool, user, text)}
 
     async def write_tool(state: AssistantState, config: RunnableConfig) -> dict[str, Any]:
         user = config["configurable"]["user_id"]

@@ -30,7 +30,9 @@
           <button id="reject" type="button">Hủy</button>
         </div>
         <form id="chat-form">
-          <input id="chat-input" placeholder="Ví dụ: tạo báo cáo 3 ngày" autocomplete="off" required />
+          <ul id="command-menu" role="listbox" aria-label="Lệnh" hidden></ul>
+          <input id="chat-input" placeholder="Nhập câu hỏi hoặc gõ / để chọn lệnh" autocomplete="off" required
+            role="combobox" aria-autocomplete="list" aria-controls="command-menu" aria-expanded="false" />
           <button>Gửi</button>
         </form>
       </section>

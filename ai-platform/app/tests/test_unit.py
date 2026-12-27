@@ -9,7 +9,8 @@ import pytest
 
 from aiplatform import auth
 from aiplatform.api import sse_with_heartbeat
-from aiplatform.graph import classify, propose_job
+from aiplatform.commands import COMMANDS, help_text, parse_command
+from aiplatform.graph import READERS, classify, propose_job
 from aiplatform.jobs import JobError, validate_params
 from aiplatform.llm.base import normalize
 from aiplatform.llm.bedrock import BedrockChatModel
@@ -61,6 +62,49 @@ def test_bearer_header_required():
 ])
 def test_classify(text, route):
     assert classify(text) == route
+
+
+@pytest.mark.parametrize("text,route", [
+    ("/san-pham", "products"),
+    ("/SAN-PHAM báo cáo", "products"),  # keywords in the arguments do not change the route
+    ("/van-don shp-1001", "shipments"),
+    ("/van-don abc", "help"),
+    ("/bao-cao", "reports"),
+    ("/bao-cao 1a2b3c4d", "reports"),
+    ("/bao-cao abc", "help"),
+    ("/job", "jobs"),
+    ("/tao-bao-cao", "write"),
+    ("/tao-bao-cao 90", "write"),
+    ("/tao-bao-cao 3 ngày", "write"),
+    ("/tao-bao-cao 0", "help"),
+    ("/tao-bao-cao 500", "help"),
+    ("/tao-bao-cao abc", "help"),
+    ("/dong-bo-san-pham", "write"),
+    ("/dong-bo-van-don", "write"),
+    ("/tro-giup", "help"),
+    ("/khong-co", "help"),
+    ("/", "help"),
+    ("xem /job", "jobs"),  # not at the start: plain keyword routing
+])
+def test_classify_slash_command(text, route):
+    assert classify(text) == route
+
+
+def test_slash_commands_are_consistent():
+    assert len({c.name for c in COMMANDS}) == len(COMMANDS)
+    for c in COMMANDS:
+        assert (c.route == "write") == (c.job_type is not None)
+        assert c.route == "write" or c.route in READERS
+    assert parse_command("xin chào") is None
+    assert "/tao-bao-cao [số ngày 1-90]" in help_text("/tao-bao-cao 500")
+    assert help_text("/khong-co").startswith("Không có lệnh này")
+
+
+def test_propose_job_from_slash_command():
+    assert propose_job("/tao-bao-cao") == ("generate_report", {"period_days": 7})
+    assert propose_job("/tao-bao-cao 3") == ("generate_report", {"period_days": 3})
+    assert propose_job("/dong-bo-san-pham")[0] == "catalog_sync"
+    assert propose_job("/dong-bo-van-don")[0] == "tracking_ingest"
 
 
 def test_propose_job():

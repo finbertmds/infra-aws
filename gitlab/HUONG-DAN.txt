@@ -37,8 +37,18 @@ Container job giới hạn 2 CPU, 768 MB RAM.
 Chép pipeline-example.yml thành .gitlab-ci.yml trong repo rồi push.
 Đổi image/lệnh test và build theo dự án của bạn.
 Runner chạy Linux, không build trực tiếp ứng dụng Xcode/iOS.
-Job không được cấp privileged hoặc mount Docker socket.
-Nếu cần build/push Docker image, cần bổ sung cấu hình build phù hợp.
+Container chạy lệnh của job không được cấp privileged hoặc mount Docker socket.
+Riêng service docker:28-dind được chạy privileged để build/push Docker image
+(services_privileged + allowed_privileged_services trong config.toml).
+Repo cần build Docker image: chép pipeline-docker-example.yml thành
+.gitlab-ci.yml rồi tạo các biến CI/CD ghi ở đầu file.
+Giữ đúng tên docker:28-dind; đổi phiên bản thì sửa cả danh sách cho phép.
+Cấu hình này nằm trong volume runner-config: còn nguyên khi docker compose
+up/down/restart, mất khi docker compose down -v hoặc xóa volume.
+RỦI RO: ai chạy được pipeline trên runner này có thể dùng service đó để
+chiếm quyền root trong máy ảo Docker. Chỉ cấp tài khoản cho người tin cậy.
+Quay lại cấu hình cũ (runner tự nạp lại, không cần khởi động lại):
+  docker compose exec runner sh -c 'cat /etc/gitlab-runner/config.toml.bak-20261227-dind > /etc/gitlab-runner/config.toml'
 
 BACKUP
   ./backup.sh

@@ -1,3 +1,4 @@
+import { completeCommand, isComplete, matchCommands } from "./commands.js";
 import { streamSse } from "./sse.js";
 
 const $ = (id) => document.getElementById(id);
@@ -7,7 +8,9 @@ const state = {
   threadId: localStorage.getItem("aip.thread") || "",
   busy: false,
   abort: null,
+  commands: [],
 };
+const menu = { items: [], index: 0 };
 
 function setStatus(text, kind = "") {
   $("status").textContent = text;
@@ -111,6 +114,61 @@ async function loadJobs() {
   $("jobs").replaceChildren(...rows);
 }
 
+async function loadCommands() {
+  state.commands = await api("/api/commands").catch(() => []); // chat works without the menu
+}
+
+function renderMenu(items, index = 0) {
+  Object.assign(menu, { items, index });
+  const input = $("chat-input");
+  $("command-menu").replaceChildren(...items.map((command, i) => {
+    const li = document.createElement("li");
+    li.id = `command-${command.name}`;
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", String(i === index));
+    for (const [cls, text] of [["name", `/${command.name}`], ["hint", command.args_hint], ["desc", command.description]]) {
+      const span = document.createElement("span");
+      span.className = cls;
+      span.textContent = text;
+      li.append(span);
+    }
+    li.onmousedown = (evt) => evt.preventDefault(); // keep focus in the input
+    li.onclick = () => pickCommand(command);
+    return li;
+  }));
+  $("command-menu").hidden = !items.length;
+  input.setAttribute("aria-expanded", String(items.length > 0));
+  if (items.length) {
+    input.setAttribute("aria-activedescendant", `command-${items[index].name}`);
+    $("command-menu").children[index].scrollIntoView({ block: "nearest" });
+  } else {
+    input.removeAttribute("aria-activedescendant");
+  }
+}
+
+function pickCommand(command) {
+  $("chat-input").value = completeCommand(command);
+  renderMenu([]);
+  $("chat-input").focus();
+}
+
+function onChatKeydown(evt) {
+  const { items, index } = menu;
+  if (!items.length || evt.isComposing) return; // isComposing: Vietnamese/Japanese input methods
+  if (evt.key === "ArrowDown" || evt.key === "ArrowUp") {
+    const step = evt.key === "ArrowDown" ? 1 : -1;
+    renderMenu(items, (index + step + items.length) % items.length);
+  } else if (evt.key === "Escape") {
+    renderMenu([]);
+  } else if ((evt.key === "Tab" && !evt.shiftKey) || evt.key === "Enter") {
+    if (evt.key === "Enter" && isComplete(items[index], $("chat-input").value)) return; // full name typed: send
+    pickCommand(items[index]);
+  } else {
+    return;
+  }
+  evt.preventDefault();
+}
+
 async function login(evt) {
   evt.preventDefault();
   const pasted = $("token").value.trim();
@@ -139,6 +197,7 @@ async function boot() {
   $("whoami").textContent = state.user ? `👤 ${state.user}` : "";
   if (!state.token) return setStatus("chưa đăng nhập");
   setStatus("sẵn sàng", "ok");
+  await loadCommands();
   await loadThread();
   await loadJobs();
 }
@@ -149,9 +208,13 @@ $("chat-form").addEventListener("submit", (evt) => {
   const text = $("chat-input").value.trim();
   if (!text || state.busy || !state.token) return;
   $("chat-input").value = "";
+  renderMenu([]);
   addMessage("user", text);
   runStream("/api/chat", { message: text, thread_id: state.threadId || null });
 });
+$("chat-input").addEventListener("input", () => renderMenu(matchCommands(state.commands, $("chat-input").value)));
+$("chat-input").addEventListener("keydown", onChatKeydown);
+$("chat-input").addEventListener("blur", () => renderMenu([]));
 $("approve").onclick = () => runStream(`/api/threads/${state.threadId}/resume`, { approved: true });
 $("reject").onclick = () => runStream(`/api/threads/${state.threadId}/resume`, { approved: false });
 $("new-thread").onclick = () => {

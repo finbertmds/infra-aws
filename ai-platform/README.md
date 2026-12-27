@@ -107,6 +107,8 @@ make test
 
 Việc chọn hành động dựa vào từ khóa (`classify` trong `graph.py`), giống nhau ở local và AWS. Model chỉ viết câu trả lời. Kịch bản hỏi lần lượt sau khi chạy mới, kèm kết quả mong đợi: [docs/chat-questions.md](docs/chat-questions.md).
 
+Gõ `/` trong ô chat để chọn lệnh, ví dụ `/san-pham mug` hay `/tao-bao-cao 3`. Lệnh gọi thẳng tool, không qua từ khóa; danh sách nằm ở `app/src/aiplatform/commands.py`.
+
 | Câu hỏi | Hành động |
 | --- | --- |
 | `đồng bộ sản phẩm`, `đồng bộ vận chuyển`, `tạo báo cáo 7 ngày` | Tạo job, cần bấm **Xác nhận** |
@@ -130,6 +132,7 @@ Sản phẩm và vận đơn là dữ liệu chung: mọi người dùng đã đ
 | `GET /healthz`, `GET /api/healthz` | Liveness, không chạm DB (ALB health check dùng `/healthz`) |
 | `GET /api/readyz` | Kiểm tra DB |
 | `POST /api/auth/demo-token` | Chỉ có khi `DEMO_AUTH=true` (dev). Prod: `aiplatform issue-token <user>` |
+| `GET /api/commands` | Các lệnh `/` dùng được ở môi trường này, cho menu của ô chat |
 | `POST /api/chat` | SSE: `thread`, `token`…, `confirm`?, `done` hoặc `error`; heartbeat `: ping` mỗi 15 s |
 | `POST /api/threads/{id}/resume` | `{"approved": bool}`, SSE; chỉ chủ thread mới gọi được (404 nếu không phải) |
 | `GET /api/threads`, `GET /api/threads/{id}` | Lịch sử từ checkpointer PostgreSQL và interrupt đang chờ |
@@ -290,7 +293,7 @@ CI vào AWS bằng access key nên GitLab chỉ có trong LAN hoặc chạy HTTP
    | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Từ bước 1 | Protected, Masked |
    | `AWS_ROLE_BUILD`, `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_DEV`, `AWS_ROLE_DEPLOY_PROD` | `ci_role_arns` ở bước 2 | Protected |
    | `ECR_REPOSITORY_URL` | `ecr_repository_url` ở bước 2 | |
-   | `BACKEND_HCL_DEV`, `TFVARS_DEV` (và `_PROD`) | Nội dung `backend.hcl`, `terraform.tfvars` của môi trường | Kiểu File, Protected |
+   | `BACKEND_HCL_DEV`, `TFVARS_DEV` (và `_PROD`) | Nội dung `backend.hcl`, `terraform.tfvars` của môi trường | Protected; kiểu File hoặc Variable đều được |
 
 4. Đặt nhánh `main` và tag `v*` là protected. Thiếu key hoặc role thì pipeline chỉ chạy validate và test, bỏ qua build, plan, deploy.
 
