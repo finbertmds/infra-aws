@@ -42,7 +42,21 @@ def test_bearer_header_required():
 @pytest.mark.parametrize("text,route", [
     ("tạo báo cáo 3 ngày", "write"),
     ("please create job catalog sync", "write"),
-    ("trạng thái job của tôi?", "read"),
+    ("đồng bộ sản phẩm", "write"),
+    ("ingest tracking", "write"),
+    ("báo cáo 7 ngày", "write"),
+    ("tạo cho tôi báo cáo mới nhất", "write"),
+    ("create a new report", "write"),
+    ("trạng thái job của tôi?", "jobs"),
+    ("trạng thái job catalog", "jobs"),
+    ("trạng thái thế nào", "jobs"),
+    ("xem báo cáo vừa tạo", "reports"),
+    ("kết quả báo cáo 7 ngày", "reports"),
+    ("trạng thái báo cáo", "reports"),
+    ("đơn SHP-1001 ở đâu?", "shipments"),
+    ("trạng thái vận đơn", "shipments"),
+    ("sản phẩm nào hết hàng?", "products"),
+    ("MUG-LOGO còn hàng không?", "products"),
     ("xin chào", "chat"),
 ])
 def test_classify(text, route):

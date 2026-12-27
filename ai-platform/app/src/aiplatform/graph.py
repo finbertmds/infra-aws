@@ -2,8 +2,9 @@
 
 route -> read_tool | write_tool | (chat) -> respond
 
-* ``read_tool`` lists the caller's jobs (same logic as ``GET /api/jobs`` and the
-  MCP ``list_my_jobs`` tool).
+* ``read_tool`` runs one read-only lookup chosen by ``classify``: the caller's
+  jobs (same logic as ``GET /api/jobs`` and the MCP ``list_my_jobs`` tool), the
+  caller's report results, products or shipments (``lookups.py``).
 * ``write_tool`` proposes a job and pauses with ``interrupt()``; the client
   shows a confirm card and resumes the same thread with
   ``Command(resume={"approved": bool})`` via ``POST /api/threads/{id}/resume``.
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import operator
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated, Any, TypedDict
 
@@ -32,17 +34,33 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from psycopg_pool import AsyncConnectionPool
 
-from . import jobs
+from . import jobs, lookups
 from .llm import ChatModel
 from .queue import Publisher
 
 SYSTEM_PROMPT = (
     "You are the assistant of a commerce AI platform. Answer briefly in the user's language. "
-    "When a TOOL RESULT is present, base the answer on it and do not invent job ids."
+    "When a TOOL RESULT is present, base the answer only on it: do not invent job ids, "
+    "products, shipments or figures, and say so when the data asked for is missing. Without a TOOL RESULT "
+    "you have no access to platform data, so do not guess it."
 )
 
 WRITE_PATTERNS = re.compile(r"\b(report|báo cáo|bao cao|sync|đồng bộ|dong bo|ingest)\b|tạo job|create job", re.I)
-READ_PATTERNS = re.compile(r"\b(jobs?|trạng thái|trang thai|status)\b", re.I)
+# "tạo báo cáo", "create a new report": always a write, even with a read word elsewhere.
+CREATE_REPORT = re.compile(
+    r"\b(tạo|tao|lập|chạy|create|generate|make|run)\s+(?:\w+\s+){0,2}(báo cáo|bao cao|report)\b", re.I)
+REPORT_WORDS = re.compile(r"\b(báo cáo|bao cao|reports?)\b", re.I)
+REPORT_READ_WORDS = re.compile(
+    r"\b(xem|đọc|kết quả|ket qua|trạng thái|trang thai|gần nhất|gần đây|mới nhất|"
+    r"show|view|read|results?|status|latest|last)\b", re.I)
+JOB_WORDS = re.compile(r"\bjobs?\b", re.I)
+SHIPMENT_WORDS = re.compile(
+    r"\b(shp-\w+|vận đơn|van don|đơn hàng|don hang|vận chuyển|van chuyen|giao hàng|giao hang|"
+    r"shipments?|tracking|delivery)\b", re.I)
+PRODUCT_WORDS = re.compile(
+    r"\b(sản phẩm|san pham|tồn kho|ton kho|hết hàng|het hang|còn hàng|con hang|"
+    r"products?|catalog|inventory|stock|sku)\b", re.I)
+STATUS_WORDS = re.compile(r"\b(trạng thái|trang thai|status)\b", re.I)
 
 
 class AssistantState(TypedDict, total=False):
@@ -59,11 +77,34 @@ class GraphDeps:
 
 
 def classify(text: str) -> str:
+    """Keyword routing; the first match wins. Anything but write/chat is a ``READERS`` key."""
+    if CREATE_REPORT.search(text):
+        return "write"
+    if REPORT_WORDS.search(text) and REPORT_READ_WORDS.search(text):
+        return "reports"
     if WRITE_PATTERNS.search(text):
         return "write"
-    if READ_PATTERNS.search(text):
-        return "read"
+    if JOB_WORDS.search(text):
+        return "jobs"
+    if SHIPMENT_WORDS.search(text):
+        return "shipments"
+    if PRODUCT_WORDS.search(text):
+        return "products"
+    if STATUS_WORDS.search(text):
+        return "jobs"
     return "chat"
+
+
+async def _recent_jobs(pool: AsyncConnectionPool, owner: str, text: str) -> str:
+    return jobs.summarize_jobs(await jobs.list_jobs(pool, owner, limit=10))
+
+
+READERS: dict[str, Callable[[AsyncConnectionPool, str, str], Awaitable[str]]] = {
+    "jobs": _recent_jobs,
+    "reports": lookups.reports,
+    "shipments": lookups.shipments,
+    "products": lookups.products,
+}
 
 
 def propose_job(text: str) -> tuple[str, dict[str, Any]]:
@@ -86,8 +127,7 @@ def build_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver | None):
 
     async def read_tool(state: AssistantState, config: RunnableConfig) -> dict[str, Any]:
         user = config["configurable"]["user_id"]
-        rows = await jobs.list_jobs(deps.pool, user, limit=10)
-        return {"tool_result": jobs.summarize_jobs(rows)}
+        return {"tool_result": await READERS[state["route"]](deps.pool, user, _last_user(state))}
 
     async def write_tool(state: AssistantState, config: RunnableConfig) -> dict[str, Any]:
         user = config["configurable"]["user_id"]
@@ -130,7 +170,8 @@ def build_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver | None):
     builder.add_node("respond", respond)
     builder.add_edge(START, "route")
     builder.add_conditional_edges(
-        "route", lambda s: s["route"], {"read": "read_tool", "write": "write_tool", "chat": "respond"}
+        "route", lambda s: s["route"],
+        {"write": "write_tool", "chat": "respond", **dict.fromkeys(READERS, "read_tool")},
     )
     builder.add_edge("read_tool", "respond")
     builder.add_edge("write_tool", "respond")

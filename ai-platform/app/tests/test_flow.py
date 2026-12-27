@@ -12,6 +12,7 @@ import pytest
 from aiplatform import cli, jobs
 from aiplatform.api import Dispatcher, create_app
 from aiplatform.db import get_pool
+from aiplatform.handlers import HANDLERS
 from aiplatform.queue import SqsPublisher
 from aiplatform.worker import Worker, process_message
 
@@ -253,3 +254,59 @@ async def test_disabled_consumer_rejects_job_type(settings, sqs, monkeypatch):
         h = await token(c, "kate")
         r = await c.post("/api/jobs", json={"type": "tracking_ingest"}, headers=h)
         assert r.status_code == 422 and "not enabled" in r.json()["detail"]
+
+
+async def ask(client, headers, message):
+    events = await sse_post(client, "/api/chat", {"message": message}, headers)
+    assert not [e for e, _ in events if e in ("confirm", "error")]
+    return "".join(d["text"] for e, d in events if e == "token")
+
+
+async def test_lookup_products_and_shipments(settings, sqs):
+    async with api_client(settings) as c:
+        h = await token(c, "lookup-user")
+        async with get_pool().connection() as conn:
+            await conn.execute("DELETE FROM app.catalog_items")
+            await conn.execute("DELETE FROM app.tracking_events")
+        assert "Chưa có dữ liệu sản phẩm" in await ask(c, h, "sản phẩm nào hết hàng?")
+        assert "Chưa có dữ liệu vận đơn" in await ask(c, h, "danh sách vận đơn")
+
+        async with get_pool().connection() as conn:
+            await HANDLERS["catalog_sync"](conn, {}, {})
+            await HANDLERS["tracking_ingest"](conn, {}, {})
+
+        reply = await ask(c, h, "sản phẩm nào hết hàng?")
+        assert "CAP-NAVY" in reply and "MUG-LOGO" not in reply and "Tổng 4 sản phẩm, 1 hết hàng" in reply
+        reply = await ask(c, h, "mug-logo còn hàng không?")
+        assert "MUG-LOGO | Logo mug | giá 12.50 | tồn kho 120" in reply and "CAP-NAVY" not in reply
+        # a named product is shown even when it does not match the stock filter
+        assert "TSHIRT-BLK-M" in await ask(c, h, "TSHIRT-BLK-M hết hàng chưa?")
+        reply = await ask(c, h, "danh sách sản phẩm")
+        assert all(sku in reply for sku in ("CAP-NAVY", "MUG-LOGO", "TSHIRT-BLK-M", "TSHIRT-WHT-L"))
+
+        reply = await ask(c, h, "đơn shp-1001 và SHP-9999 ở đâu?")
+        assert "SHP-1001, hiện tại: delivered" in reply and "2026-12-03 01:10 tại Melbourne" in reply
+        assert "Không tìm thấy vận đơn SHP-9999" in reply and "SHP-1002" not in reply
+        reply = await ask(c, h, "trạng thái vận đơn")
+        assert "SHP-1001: delivered" in reply and "SHP-1002: in_transit" in reply
+
+
+async def test_lookup_reports_only_shows_own_results(settings, sqs):
+    async with api_client(settings) as c:
+        owner, other = await token(c, "report-owner"), await token(c, "report-other")
+        assert "chưa có báo cáo nào" in await ask(c, owner, "xem báo cáo")
+        r = await c.post("/api/jobs", json={"type": "generate_report", "params": {"period_days": 5}}, headers=owner)
+        r.raise_for_status()
+        job_id = r.json()["id"]
+        assert "trạng thái queued" in await ask(c, owner, "xem báo cáo")
+
+        for _ in range(5):  # other tests may leave messages on the shared queue
+            await worker_for(settings, sqs).poll_once(wait_seconds=0)
+            if (await c.get(f"/api/jobs/{job_id}", headers=owner)).json()["status"] == "succeeded":
+                break
+        for question in ("kết quả báo cáo", f"xem báo cáo {job_id[:8]}", f"xem báo cáo {job_id}"):
+            reply = await ask(c, owner, question)
+            assert f"Báo cáo {job_id[:8]}" in reply and "5 ngày" in reply and "SKU" in reply
+        assert "Không tìm thấy báo cáo 00000000" in await ask(c, owner, "xem báo cáo 00000000")
+        assert "Không tìm thấy" in await ask(c, other, f"xem báo cáo {job_id}")
+        assert "chưa có báo cáo nào" in await ask(c, other, "xem báo cáo")

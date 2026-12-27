@@ -37,6 +37,7 @@ ai-platform/
 │   ├── src/aiplatform/
 │   │   ├── api.py             # FastAPI: /healthz, chat SSE, resume, jobs, /.well-known, gắn /mcp
 │   │   ├── graph.py           # LangGraph: route → read_tool | write_tool(interrupt) → respond
+│   │   ├── lookups.py         # tool chỉ đọc cho chat: sản phẩm, vận đơn, kết quả báo cáo
 │   │   ├── mcp_server.py      # FastMCP Streamable HTTP (stateless) + bearer auth
 │   │   ├── jobs.py            # nghiệp vụ job + transactional outbox (dùng chung API/graph/MCP)
 │   │   ├── worker.py          # consumer SQS: idempotent, heartbeat visibility, SIGTERM
@@ -101,6 +102,20 @@ make test-db
 ```bash
 make test
 ```
+
+### Câu hỏi mẫu cho chat
+
+Việc chọn hành động dựa vào từ khóa (`classify` trong `graph.py`), giống nhau ở local và AWS. Model chỉ viết câu trả lời.
+
+| Câu hỏi | Hành động |
+| --- | --- |
+| `đồng bộ sản phẩm`, `đồng bộ vận chuyển`, `tạo báo cáo 7 ngày` | Tạo job, cần bấm **Xác nhận** |
+| `sản phẩm nào hết hàng?`, `MUG-LOGO còn hàng không?`, `danh sách sản phẩm` | Đọc danh mục sản phẩm |
+| `đơn SHP-1001 ở đâu?`, `trạng thái vận đơn` | Đọc lịch sử hoặc trạng thái mới nhất của vận đơn |
+| `xem báo cáo`, `kết quả báo cáo <8 ký tự đầu của job id>` | Đọc kết quả báo cáo của chính người hỏi |
+| `trạng thái job của tôi` | Liệt kê job của chính người hỏi |
+
+Sản phẩm và vận đơn là dữ liệu chung: mọi người dùng đã đăng nhập đều đọc được. Hai bảng này trống cho tới khi job đồng bộ tương ứng chạy xong.
 
 ### Chuyển từ local sang Bedrock và SQS thật
 
