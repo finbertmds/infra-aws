@@ -17,7 +17,6 @@ override.tf.json
 .env
 .env.*
 !.env.example
-.oidc-token
 
 # Python
 app/.venv/

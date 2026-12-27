@@ -1,6 +1,6 @@
 # AI Platform trên AWS (ECS Fargate, LangGraph, Bedrock, MCP)
 
-Bản triển khai chạy được cho kiến trúc "AI Platform Architecture on AWS": CloudFront → ALB nội bộ → API trên Fargate (FastAPI + LangGraph + MCP) → Bedrock và RDS PostgreSQL, SQS worker, task chạy theo lịch EventBridge Scheduler, GitLab CI dùng OIDC. Region mặc định là `ap-northeast-1` và đổi được qua biến `region`. Nguồn mẫu cho từng khối nằm trong [docs/references.md](docs/references.md).
+Bản triển khai chạy được cho kiến trúc "AI Platform Architecture on AWS": CloudFront → ALB nội bộ → API trên Fargate (FastAPI + LangGraph + MCP) → Bedrock và RDS PostgreSQL, SQS worker, task chạy theo lịch EventBridge Scheduler, GitLab CI dùng access key. Region mặc định là `ap-northeast-1` và đổi được qua biến `region`. Nguồn mẫu cho từng khối nằm trong [docs/references.md](docs/references.md).
 
 ```mermaid
 flowchart LR
@@ -25,7 +25,7 @@ flowchart LR
   SCH[EventBridge Scheduler] -->|RunTask| RT
   RT --> SQS
   API -.->|nhà cung cấp ngoài| NAT
-  GL[GitLab CI] -->|OIDC| IAM[IAM roles] --> ECR[(ECR)]
+  GL[GitLab CI] -->|access key, AssumeRole| IAM[IAM roles] --> ECR[(ECR)]
 ```
 
 ## Cấu trúc thư mục
@@ -53,8 +53,8 @@ ai-platform/
 ├── compose.yaml, .env.example
 ├── infra/
 │   ├── bootstrap/             # S3 remote state (state local)
-│   ├── shared/                # ECR + GitLab OIDC + role CI
-│   ├── modules/               # network, database, queues, alb, ecs, scheduler, edge, observability, platform, ci_oidc
+│   ├── shared/                # ECR + IAM user và role cho GitLab CI
+│   ├── modules/               # network, database, queues, alb, ecs, scheduler, edge, observability, platform, ci_access
 │   └── environments/{dev,prod}/
 ├── scripts/                   # deploy.sh, smoke_e2e.py, local_resilience.py
 ├── docs/references.md
@@ -66,7 +66,7 @@ ai-platform/
 Cần Docker, [uv](https://docs.astral.sh/uv/) và Node 20 trở lên. Bản local dùng adapter LLM deterministic (`LLM_PROVIDER=fake`), PostgreSQL 17 và ElasticMQ (API giống SQS). nginx đóng vai CloudFront với cùng quy tắc đường dẫn.
 
 ```bash
-cp .env.example .env
+cp -n .env.example .env
 ```
 
 ```bash
@@ -105,7 +105,7 @@ make test
 
 ### Câu hỏi mẫu cho chat
 
-Việc chọn hành động dựa vào từ khóa (`classify` trong `graph.py`), giống nhau ở local và AWS. Model chỉ viết câu trả lời.
+Việc chọn hành động dựa vào từ khóa (`classify` trong `graph.py`), giống nhau ở local và AWS. Model chỉ viết câu trả lời. Kịch bản hỏi lần lượt sau khi chạy mới, kèm kết quả mong đợi: [docs/chat-questions.md](docs/chat-questions.md).
 
 | Câu hỏi | Hành động |
 | --- | --- |
@@ -147,7 +147,7 @@ Sản phẩm và vận đơn là dữ liệu chung: mọi người dùng đã đ
 | Tên bucket state | `infra/bootstrap` `state_bucket_name` | Duy nhất toàn cầu |
 | ECR URL, digest image đầu tiên | `image_repository_url`, `initial_image_digest` | Lấy sau bước 3 |
 | Bedrock | `bedrock_model_id`, `bedrock_resource_arns` | Model/inference profile đã được bật trong account; ARN của profile và của foundation model ở mọi region mà profile định tuyến tới. Chưa có thì đặt `llm_provider = "fake"` |
-| GitLab | `gitlab_url`, `gitlab_audience`, `gitlab_project_path` | Issuer phải truy cập được từ AWS (xem lưu ý GitLab) |
+| GitLab CI (tùy chọn) | `enable_gitlab_ci` | `true` tạo IAM user và role cho CI; access key tạo tay (xem [GitLab CI](#gitlab-ci)) |
 | Domain (tùy chọn) | `domain_name`, `hosted_zone_id`, `landing_domain_name` | ACM tạo ở us-east-1, có bản ghi alias Route 53 |
 | Email cảnh báo (tùy chọn) | `alarm_emails` | Cần xác nhận subscription SNS |
 
@@ -156,6 +156,8 @@ Password và API key không nằm trong tfvars, state hay output. Password của
 ### Trình tự bootstrap (một lần)
 
 Các bước 1–3 dùng credential quản trị. Từ bước 4, CI có thể đảm nhận.
+
+Chạy mọi lệnh từ thư mục `ai-platform`. `cp -n` không ghi đè file đã có. Các file thật (`.env`, `backend.hcl`, `terraform.tfvars`) nằm trong `.gitignore`; điền giá trị xong mới chạy `terraform`.
 
 1. **State backend** (state local):
 
@@ -167,7 +169,20 @@ Các bước 1–3 dùng credential quản trị. Từ bước 4, CI có thể �
    terraform -chdir=infra/bootstrap apply -var state_bucket_name=<org>-tfstate-ai-platform
    ```
 
-2. **ECR và role CI**: tạo `infra/shared/backend.hcl` từ `backend.hcl.example` (key `ai-platform/shared/terraform.tfstate`) và `terraform.tfvars` từ file mẫu.
+2. **ECR và role CI**: tạo file cấu hình từ file mẫu.
+
+   ```bash
+   cp -n infra/shared/backend.hcl.example infra/shared/backend.hcl
+   ```
+
+   ```bash
+   cp -n infra/shared/terraform.tfvars.example infra/shared/terraform.tfvars
+   ```
+
+   Sửa trước khi chạy tiếp:
+
+   - `backend.hcl`: `bucket` là tên bucket ở bước 1 (giữ nguyên `key`).
+   - `terraform.tfvars`: `allowed_account_ids`, `state_bucket` (cùng bucket ở bước 1), `enable_gitlab_ci` (`false` nếu không dùng GitLab CI).
 
    ```bash
    terraform -chdir=infra/shared init -backend-config=backend.hcl
@@ -183,7 +198,20 @@ Các bước 1–3 dùng credential quản trị. Từ bước 4, CI có thể �
    REPO=$(terraform -chdir=infra/shared output -raw ecr_repository_url); aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}" && docker buildx build --platform linux/amd64 -t "$REPO:bootstrap" --push app && docker buildx imagetools inspect "$REPO:bootstrap" --format '{{.Manifest.Digest}}'
    ```
 
-4. **Platform, lần apply đầu không có service**: điền `initial_image_digest` vào `infra/environments/dev/terraform.tfvars`, tạo `backend.hcl` (key `ai-platform/dev/terraform.tfstate`).
+4. **Platform, lần apply đầu không có service**: tạo file cấu hình từ file mẫu.
+
+   ```bash
+   cp -n infra/environments/dev/backend.hcl.example infra/environments/dev/backend.hcl
+   ```
+
+   ```bash
+   cp -n infra/environments/dev/terraform.tfvars.example infra/environments/dev/terraform.tfvars
+   ```
+
+   Sửa trước khi chạy tiếp:
+
+   - `backend.hcl`: `bucket` là tên bucket ở bước 1 (giữ nguyên `key`).
+   - `terraform.tfvars`: `allowed_account_ids`, `image_repository_url` (output `ecr_repository_url` của `infra/shared`), `initial_image_digest` (digest ở bước 3), account ID trong `bedrock_resource_arns`. Bật consumer `catalog` và `tracking` nếu cần đồng bộ sản phẩm, vận đơn.
 
    ```bash
    terraform -chdir=infra/environments/dev init -backend-config=backend.hcl
@@ -207,7 +235,17 @@ Các bước 1–3 dùng credential quản trị. Từ bước 4, CI có thể �
 
    Prod tắt demo login. Tạo token bằng lệnh `issue-token` với `AUTH_SECRET` lấy từ Secrets Manager, rồi chạy smoke với `SMOKE_TOKEN=<token>`. Chỉ bỏ `--skip-mcp` khi `expose_mcp = true`.
 
-Prod làm theo cùng trình tự trong `infra/environments/prod`. Precondition bắt buộc prod có NAT theo AZ, Multi-AZ, deletion protection, final snapshot, ít nhất 2 task API và tắt demo login.
+Prod làm theo cùng trình tự từ bước 4 trong `infra/environments/prod`, với các giá trị cần sửa như dev và thêm `alarm_emails`:
+
+```bash
+cp -n infra/environments/prod/backend.hcl.example infra/environments/prod/backend.hcl
+```
+
+```bash
+cp -n infra/environments/prod/terraform.tfvars.example infra/environments/prod/terraform.tfvars
+```
+
+Precondition bắt buộc prod có NAT theo AZ, Multi-AZ, deletion protection, final snapshot, ít nhất 2 task API và tắt demo login.
 
 ### Deploy thường ngày và nơi giữ phiên bản
 
@@ -229,9 +267,36 @@ ECR giữ 50 image gần nhất (tag immutable). Nếu circuit breaker đã tự
 
 ### GitLab CI
 
-`.gitlab-ci.yml` gồm các job: `terraform:validate` (fmt, validate, `terraform test`), `app:test` (ruff, pytest với service postgres), `web:test` (test và build), `build-image` (protected ref, role build), `plan:dev`/`plan:prod` (role plan chỉ đọc, chỉ ghi `*.tflock`), và `deploy:dev` (thủ công, nhánh `main` protected) / `deploy:prod` (thủ công, tag `vX.Y.Z` protected). Trust của role giới hạn theo `aud`, `project_path` và ref. Danh sách biến CI/CD nằm ở đầu file.
+`.gitlab-ci.yml` gồm các job: `terraform:validate` (fmt, validate, `terraform test`), `app:test` (ruff, pytest với service postgres), `web:test` (test và build), `build-image` (ref protected), `plan:dev`/`plan:prod` (role plan chỉ đọc, chỉ ghi `*.tflock`), và `deploy:dev` (thủ công, nhánh mặc định protected) / `deploy:prod` (thủ công, tag `vX.Y.Z` protected).
 
-> **Lưu ý GitLab self-managed trên LAN** (`gitlab/` trong repo này): STS phải tải được `https://<gitlab>/.well-known/openid-configuration` và JWKS qua Internet. GitLab chỉ có trong LAN thì OIDC không hoạt động. Có ba cách: (a) dùng gitlab.com hoặc mở công khai hai endpoint discovery/JWKS qua HTTPS; (b) chạy runner trên EC2 với instance role và áp cùng các policy build/plan/deploy; (c) để `gitlab_project_path = null` và deploy bằng `scripts/deploy.sh` từ máy quản trị.
+CI vào AWS bằng access key nên GitLab chỉ có trong LAN hoặc chạy HTTP vẫn dùng được; runner chỉ cần ra được Internet. Key thuộc IAM user `aip-gitlab-ci`, user này chỉ có quyền `sts:AssumeRole` vào bốn role build, plan, deploy-dev, deploy-prod. Thiết lập một lần, sau khi apply `infra/shared` với `enable_gitlab_ci = true`:
+
+1. Tạo access key cho user (Terraform không tạo key, để secret không nằm trong state). Lệnh in secret ra màn hình đúng một lần:
+
+   ```bash
+   aws iam create-access-key --user-name "$(terraform -chdir=infra/shared output -raw ci_user_name)"
+   ```
+
+2. Lấy ARN của các role và ECR URL:
+
+   ```bash
+   terraform -chdir=infra/shared output
+   ```
+
+3. Khai báo trong GitLab, **Settings > CI/CD > Variables**:
+
+   | Biến | Giá trị | Tùy chọn |
+   | --- | --- | --- |
+   | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Từ bước 1 | Protected, Masked |
+   | `AWS_ROLE_BUILD`, `AWS_ROLE_PLAN`, `AWS_ROLE_DEPLOY_DEV`, `AWS_ROLE_DEPLOY_PROD` | `ci_role_arns` ở bước 2 | Protected |
+   | `ECR_REPOSITORY_URL` | `ecr_repository_url` ở bước 2 | |
+   | `BACKEND_HCL_DEV`, `TFVARS_DEV` (và `_PROD`) | Nội dung `backend.hcl`, `terraform.tfvars` của môi trường | Kiểu File, Protected |
+
+4. Đặt nhánh `main` và tag `v*` là protected. Thiếu key hoặc role thì pipeline chỉ chạy validate và test, bỏ qua build, plan, deploy.
+
+`build-image` dùng Docker-in-Docker nên runner phải bật `privileged = true`. CI cần state trên S3, không dùng được state local.
+
+> **Bảo mật:** access key không tự hết hạn và role deploy có quyền rộng (`PowerUserAccess`). AWS không biết job chạy từ nhánh nào, nên việc giới hạn ai được deploy chỉ dựa vào protected branch/tag và biến Protected của GitLab. GitLab chạy HTTP truyền các biến này không mã hóa trong LAN. Đổi key định kỳ, xóa key ngay khi nghi bị lộ, và cân nhắc bật HTTPS cho GitLab.
 
 ### Đường kết nối của task (không có public IP)
 

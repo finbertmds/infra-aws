@@ -1,7 +1,7 @@
 ###############################################################################
 # Step 2: account-wide resources shared by dev and prod:
 #   * ECR repository (immutable tags, scan on push) for the single app image
-#   * GitLab OIDC provider + CI roles (build / plan / deploy-dev / deploy-prod)
+#   * IAM user for GitLab CI + CI roles (build / plan / deploy-dev / deploy-prod)
 ###############################################################################
 
 terraform {
@@ -55,15 +55,9 @@ resource "aws_ecr_lifecycle_policy" "app" {
 }
 
 module "ci" {
-  count                = var.gitlab_project_path == null ? 0 : 1
-  source               = "../modules/ci_oidc"
-  project              = var.project
-  gitlab_url           = var.gitlab_url
-  create_oidc_provider = var.create_oidc_provider
-  audience             = var.gitlab_audience
-  project_path         = var.gitlab_project_path
-  protected_branches   = var.protected_branches
-  deploy_refs          = var.deploy_refs
-  ecr_repository_arn   = aws_ecr_repository.app.arn
-  state_bucket         = var.state_bucket
+  count              = var.enable_gitlab_ci ? 1 : 0
+  source             = "../modules/ci_access"
+  project            = var.project
+  ecr_repository_arn = aws_ecr_repository.app.arn
+  state_bucket       = var.state_bucket
 }

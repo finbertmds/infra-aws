@@ -37,6 +37,9 @@ resource "aws_db_parameter_group" "this" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+    # 1 is already the pg17 default, so RDS keeps reporting pending-reboot;
+    # "immediate" would show a change in every plan.
+    apply_method = "pending-reboot"
   }
   parameter {
     name  = "log_min_duration_statement"

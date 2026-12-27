@@ -47,7 +47,7 @@ Các repo mẫu được clone nông (`--depth 1`) ngày 2026-12-18 để đọc
 | `modules/observability` | — | — | Alarm ALB 5xx, target health, SQS age, DLQ, RDS → SNS |
 | ADOT/X-Ray (tùy chọn) | [AWS Distro for OpenTelemetry – ECS](https://aws-otel.github.io/docs/setup/ecs) | Sidecar `aws-otel-collector` với `/etc/ecs/ecs-default-config.yaml` | Bật bằng `enable_xray`; app export OTLP HTTP tới `localhost:4318` |
 | `bootstrap/` | Workspace `glue/infra/bootstrap/main.tf` | State bucket: versioning, SSE-KMS, public access block, lifecycle, `prevent_destroy` | Thêm policy chặn non-TLS; backend `use_lockfile = true` |
-| `modules/ci_oidc` | [GitLab docs – OIDC with AWS](https://docs.gitlab.com/ci/cloud_services/aws/) | Trust `…:aud` và `…:sub` (`project_path:…:ref_type:…:ref:…`) | Tách role build/plan/deploy-dev/deploy-prod; plan chỉ ghi `*.tflock` |
+| `modules/ci_access` | [AWS docs – Dùng IAM role với access key](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-role.html) | IAM user chỉ có `sts:AssumeRole` | Tách role build/plan/deploy-dev/deploy-prod; plan chỉ ghi `*.tflock`; access key tạo tay, không nằm trong state |
 
 ## Quyết định không có trong repo mẫu
 

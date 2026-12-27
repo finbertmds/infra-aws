@@ -1,3 +1,7 @@
+output "user_name" {
+  value = aws_iam_user.ci.name
+}
+
 output "build_role_arn" {
   value = aws_iam_role.build.arn
 }

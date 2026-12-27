@@ -38,10 +38,11 @@ data "aws_iam_policy_document" "assume" {
       variable = "aws:SourceAccount"
       values   = [local.account_id]
     }
+    # Scheduler sends the schedule GROUP arn, not the schedule arn.
     condition {
-      test     = "ArnLike"
+      test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:scheduler:${data.aws_region.current.region}:${local.account_id}:schedule/${var.name}/*"]
+      values   = [aws_scheduler_schedule_group.this.arn]
     }
   }
 }

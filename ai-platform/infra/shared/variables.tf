@@ -18,39 +18,8 @@ variable "state_bucket" {
   type        = string
 }
 
-variable "gitlab_url" {
-  type    = string
-  default = "https://gitlab.com"
-}
-
-variable "create_oidc_provider" {
-  type    = bool
-  default = true
-}
-
-variable "gitlab_audience" {
-  type    = string
-  default = "https://gitlab.com"
-}
-
-variable "gitlab_project_path" {
-  description = "group/project on GitLab. null skips the CI roles (e.g. GitLab not reachable from AWS)."
-  type        = string
-  default     = null
-}
-
-variable "protected_branches" {
-  type    = list(string)
-  default = ["main"]
-}
-
-variable "deploy_refs" {
-  type = object({
-    dev  = object({ ref_type = string, ref = string })
-    prod = object({ ref_type = string, ref = string })
-  })
-  default = {
-    dev  = { ref_type = "branch", ref = "main" }
-    prod = { ref_type = "tag", ref = "v*" }
-  }
+variable "enable_gitlab_ci" {
+  description = "Create the IAM user and roles for GitLab CI. false = deploy only from an admin machine."
+  type        = bool
+  default     = false
 }

@@ -1,52 +1,46 @@
 ###############################################################################
-# GitLab CI -> AWS via OIDC (no long-lived keys). Each job requests an
-# id_token with aud = var.audience and assumes one of:
-#   build          protected refs only        push images to ECR
-#   plan-<env>     any ref of the project      read-only plan (+ state lock)
-#   deploy-<env>   env's protected ref only    terraform apply + ECS run-task
-# Trust is pinned to the issuer, audience, project path and ref.
-# The issuer (GitLab URL) must be reachable from AWS over HTTPS to fetch JWKS:
-# gitlab.com or a self-managed instance with a public URL.
+# GitLab CI -> AWS with an access key (works for a LAN-only or HTTP GitLab).
+# One IAM user whose only permission is to assume these roles:
+#   build          push images to ECR
+#   plan           read-only plan (+ state lock)
+#   deploy-<env>   terraform apply + ECS run-task
+# The access key is NOT created here: its secret would end up in the state.
+# Create it by hand and store it in GitLab as protected + masked variables.
+# AWS cannot see the Git ref, so "who may deploy" is enforced by GitLab only
+# (protected branches/tags + protected variables).
 ###############################################################################
 
 data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
 
 locals {
-  issuer_host  = trimprefix(trimprefix(var.gitlab_url, "https://"), "http://")
-  provider_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.gitlab[0].arn : "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${local.issuer_host}"
-  sub_prefix   = "project_path:${var.project_path}"
-  account_id   = data.aws_caller_identity.current.account_id
+  account_id = data.aws_caller_identity.current.account_id
 }
 
-resource "aws_iam_openid_connect_provider" "gitlab" {
-  count          = var.create_oidc_provider ? 1 : 0
-  url            = var.gitlab_url
-  client_id_list = [var.audience]
+resource "aws_iam_user" "ci" {
+  name          = "${var.project}-gitlab-ci"
+  force_destroy = true # access keys are created outside Terraform
+}
+
+data "aws_iam_policy_document" "assume_ci_roles" {
+  statement {
+    actions   = ["sts:AssumeRole"]
+    resources = concat([aws_iam_role.build.arn, aws_iam_role.plan.arn], [for r in aws_iam_role.deploy : r.arn])
+  }
+}
+
+resource "aws_iam_user_policy" "assume_ci_roles" {
+  name   = "assume-ci-roles"
+  user   = aws_iam_user.ci.name
+  policy = data.aws_iam_policy_document.assume_ci_roles.json
 }
 
 data "aws_iam_policy_document" "trust" {
-  for_each = {
-    build       = [for r in var.protected_branches : "${local.sub_prefix}:ref_type:branch:ref:${r}"]
-    plan        = ["${local.sub_prefix}:ref_type:*:ref:*"]
-    deploy-dev  = ["${local.sub_prefix}:ref_type:${var.deploy_refs.dev.ref_type}:ref:${var.deploy_refs.dev.ref}"]
-    deploy-prod = ["${local.sub_prefix}:ref_type:${var.deploy_refs.prod.ref_type}:ref:${var.deploy_refs.prod.ref}"]
-  }
   statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
+    actions = ["sts:AssumeRole"]
     principals {
-      type        = "Federated"
-      identifiers = [local.provider_arn]
-    }
-    condition {
-      test     = "StringEquals"
-      variable = "${local.issuer_host}:aud"
-      values   = [var.audience]
-    }
-    condition {
-      test     = "StringLike"
-      variable = "${local.issuer_host}:sub"
-      values   = each.value
+      type        = "AWS"
+      identifiers = [aws_iam_user.ci.arn]
     }
   }
 }
@@ -54,7 +48,7 @@ data "aws_iam_policy_document" "trust" {
 # ---------------------------------------------------------------- build
 resource "aws_iam_role" "build" {
   name                 = "${var.project}-ci-build"
-  assume_role_policy   = data.aws_iam_policy_document.trust["build"].json
+  assume_role_policy   = data.aws_iam_policy_document.trust.json
   max_session_duration = 3600
 }
 
@@ -82,7 +76,7 @@ resource "aws_iam_role_policy" "build" {
 # ---------------------------------------------------------------- plan
 resource "aws_iam_role" "plan" {
   name                 = "${var.project}-ci-plan"
-  assume_role_policy   = data.aws_iam_policy_document.trust["plan"].json
+  assume_role_policy   = data.aws_iam_policy_document.trust.json
   max_session_duration = 3600
 }
 
@@ -95,7 +89,7 @@ locals {
   state_bucket_arn = "arn:${data.aws_partition.current.partition}:s3:::${var.state_bucket}"
 }
 
-# Plan (any ref, incl. merge requests): read state, write only lock files.
+# Plan: read state, write only lock files.
 data "aws_iam_policy_document" "plan_state" {
   statement {
     actions   = ["s3:ListBucket"]
@@ -117,7 +111,7 @@ resource "aws_iam_role_policy" "plan_state" {
   policy = data.aws_iam_policy_document.plan_state.json
 }
 
-# Deploy (protected refs): read/write this environment's state only.
+# Deploy: read/write this environment's state only.
 data "aws_iam_policy_document" "deploy_state" {
   for_each = toset(["dev", "prod"])
   statement {
@@ -140,7 +134,7 @@ data "aws_iam_policy_document" "deploy_state" {
 resource "aws_iam_role" "deploy" {
   for_each             = toset(["dev", "prod"])
   name                 = "${var.project}-ci-deploy-${each.key}"
-  assume_role_policy   = data.aws_iam_policy_document.trust["deploy-${each.key}"].json
+  assume_role_policy   = data.aws_iam_policy_document.trust.json
   max_session_duration = 3600
 }
 

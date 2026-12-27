@@ -87,7 +87,12 @@ echo "3/5 terraform apply"
 "${TF[@]}" apply -input=false -auto-approve
 
 echo "4/5 wait for services"
-mapfile -t SERVICES < <("${TF[@]}" output -json service_names | jq -r '.[]')
+# No mapfile: macOS ships bash 3.2.
+SERVICE_NAMES="$("${TF[@]}" output -json service_names | jq -r '.[]')"
+SERVICES=()
+while IFS= read -r name; do
+  [[ -z "$name" ]] || SERVICES+=("$name")
+done <<<"$SERVICE_NAMES"
 if ((${#SERVICES[@]})); then
   aws ecs wait services-stable --cluster "$CLUSTER" --services "${SERVICES[@]}"
 fi
