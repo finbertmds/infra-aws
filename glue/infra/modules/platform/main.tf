@@ -113,6 +113,7 @@ module "glue" {
   tidb_secret_arn   = module.security.tidb_secret_arn
   hmac_secret_arn   = module.security.hmac_secret_arn
   tidb_ca_s3_uri    = var.tidb_ca_s3_uri
+  tidb_tls          = var.tidb_tls
   glue_version      = var.glue_version
   log_group_name    = module.monitoring.glue_log_group_name
   jobs_dir          = "${local.repo_root}/src/jobs"

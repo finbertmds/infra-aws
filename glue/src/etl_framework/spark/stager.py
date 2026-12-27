@@ -3,9 +3,9 @@
 Flow (driver):
   1. ZIP sources are downloaded to the driver, checked/extracted by ``zip_safe`` and the parts
      uploaded to ``s3://<data>/temp/<dataset>/<batch_id>/``.
-  2. Each input file is read with ``sc.textFile(use_unicode=False)`` (raw bytes, so CP932 is
-     decoded by Python, not by Hadoop) and numbered with ``zipWithIndex`` -> exact physical
-     line numbers per file, deterministic on task retry.
+  2. Each input file is read as raw bytes (``read_lines``, so CP932 is decoded by Python, not
+     by Spark) and numbered with ``zipWithIndex`` -> exact physical line numbers per file,
+     deterministic on task retry.
   3. ``mapPartitions(process_partition)`` applies the shared RowProcessor.
   4. Counts/sums are computed with Spark actions (no ``collect`` of data rows); only a
      bounded sample of error rows is brought to the driver.
@@ -54,6 +54,19 @@ def _executor_connect(secret_id, ca_uri, tls):
     return connect_pymysql(secret, ca_path=ca_path, tls=tls)
 
 
+def read_lines(spark, path: str):
+    """RDD of ``(line as raw bytes, 0-based line index)`` of one file, in file order.
+
+    Not ``sc.textFile``: even with ``use_unicode=False`` the JVM decodes every line as UTF-8
+    first, which destroys CP932 bytes. The text data source keeps the original bytes, and the
+    cast to binary returns them unchanged.
+    """
+    from pyspark.sql.functions import col
+
+    return spark.read.text(path).select(col("value").cast("binary")).rdd \
+        .map(lambda r: bytes(r[0])).zipWithIndex()
+
+
 def _expand_inputs(ctx: RunContext, batch_id: str, files: Sequence[SourceFile],
                    infos: Dict[str, ObjectInfo]) -> List[Tuple[str, str, str, str, Any]]:
     """Return [(s3a path, label, s3_key, version_id, source_ts)] — ZIPs are extracted."""
@@ -98,8 +111,7 @@ def spark_stager(ctx: RunContext, batch_id: str, files: Sequence[SourceFile],
 
     rdds = []
     for i, (path, *_rest) in enumerate(inputs):
-        rdd = sc.textFile(path, use_unicode=False).zipWithIndex() \
-            .map(lambda x, i=i: (i, x[1] + 1, x[0]))
+        rdd = read_lines(spark, path).map(lambda x, i=i: (i, x[1] + 1, x[0]))
         rdds.append(rdd)
     lines = sc.union(rdds) if len(rdds) > 1 else rdds[0]
 
@@ -153,7 +165,7 @@ def spark_stager(ctx: RunContext, batch_id: str, files: Sequence[SourceFile],
         lambda rows: write_partition(rows, cfg_json, batch_id, connect, batch_size)).sum()
 
     processed.unpersist()
-    # sc.textFile reads the *current* object, not a pinned version: make sure nobody replaced
+    # Spark reads the *current* object, not a pinned version: make sure nobody replaced
     # the object while we were reading it (otherwise the batch would mix two versions).
     for f in files:
         if not f.key.lower().endswith(".zip"):

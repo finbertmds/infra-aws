@@ -1,4 +1,4 @@
-"""Command-line dispatch. Subcommands are registered by deploy.py, lifecycle.py and purge.py."""
+"""Command-line dispatch. Subcommands are registered by credentials.py, deploy.py, lifecycle.py and purge.py."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import argparse
 import sys
 from typing import List, Optional
 
-from . import common, deploy, lifecycle, purge
+from . import common, credentials, deploy, lifecycle, purge
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,6 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.required = True
     lifecycle.register(sub)
     deploy.register(sub)
+    credentials.register(sub)
     purge.register(sub)
     return parser
 

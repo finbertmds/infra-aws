@@ -115,3 +115,47 @@ run "existing_vpc_without_nat" {
     error_message = "existing VPC is used"
   }
 }
+
+run "tls_is_on_by_default" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for v in values(module.glue.tidb_tls_arguments) : v == null])
+    error_message = "without tidb_tls = false no job may get --TIDB_TLS"
+  }
+}
+
+run "tls_can_be_disabled_in_dev" {
+  command = plan
+
+  variables {
+    tidb_tls = false
+  }
+
+  assert {
+    condition     = length(module.glue.tidb_tls_arguments) == 4 && alltrue([for v in values(module.glue.tidb_tls_arguments) : v == "false"])
+    error_message = "every job must get --TIDB_TLS=false"
+  }
+}
+
+run "tls_cannot_be_disabled_in_stg" {
+  command = plan
+
+  variables {
+    environment = "stg"
+    tidb_tls    = false
+  }
+
+  expect_failures = [var.tidb_tls]
+}
+
+run "tls_cannot_be_disabled_in_prd" {
+  command = plan
+
+  variables {
+    environment = "prd"
+    tidb_tls    = false
+  }
+
+  expect_failures = [var.tidb_tls]
+}

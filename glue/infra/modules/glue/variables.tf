@@ -59,6 +59,12 @@ variable "tidb_ca_s3_uri" {
   default     = ""
 }
 
+variable "tidb_tls" {
+  description = "Use TLS (with certificate and host name verification) to TiDB."
+  type        = bool
+  default     = true
+}
+
 variable "glue_version" {
   description = "Glue version for Spark jobs. 6.0 = Spark 4.1.1 / Python 3.13 (cheaper DPU-hour in Tokyo); 5.1 = Spark 3.5.6 / Python 3.11."
   type        = string

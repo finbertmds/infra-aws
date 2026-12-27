@@ -43,7 +43,7 @@ Log:
    ```json
    {"dataset":"ms_calendar_tenpo","job_name":"dataint-prd-ms-calendar-tenpo",
     "s3_key":"raw/ms_calendar_tenpo/MS_CALENDAR_TENPO_20261217090000.csv",
-    "s3_version_id":"<version>","trigger":"manual","force_rerun":"false"}
+    "s3_version_id":"<version>","trigger":"event","force_rerun":"false"}
    ```
    Dùng `force_rerun: "true"` khi file đã SUCCESS nhưng vẫn muốn nạp lại.
 2. **Replay DLQ**: đọc message (là event gốc của S3 hoặc input của Scheduler), rồi start execution với input tương ứng, sau đó xoá message.

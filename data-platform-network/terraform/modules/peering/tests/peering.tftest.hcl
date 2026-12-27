@@ -77,6 +77,43 @@ run "same_account" {
     condition     = length(aws_route53_zone_association.client) == 0 && length(aws_route53_vpc_association_authorization.client) == 0 && !output.link.private_dns
     error_message = "Without a zone ID nothing is associated."
   }
+
+  assert {
+    condition     = length(aws_vpc_security_group_egress_rule.client) == 0
+    error_message = "Outbound rules of the client are opt-in."
+  }
+}
+
+run "client_egress" {
+  command = apply
+
+  variables {
+    open_client_egress = true
+  }
+
+  assert {
+    condition = (
+      toset([for r in aws_vpc_security_group_egress_rule.client : r.from_port]) == toset([9047, 32010]) &&
+      alltrue([for r in aws_vpc_security_group_egress_rule.client :
+        r.security_group_id == "sg-0000000000000045" && r.referenced_security_group_id == "sg-0000000000000043" &&
+      r.cidr_ipv4 == null && r.from_port == r.to_port])
+    )
+    error_message = "The client may reach only the listed ports of the server security group."
+  }
+}
+
+run "client_egress_cross_account" {
+  command = apply
+
+  variables {
+    open_client_egress = true
+    server             = { account_id = "210987654321", subnet_id = "subnet-0000000000000043", security_group_id = "sg-0000000000000043" }
+  }
+
+  assert {
+    condition     = alltrue([for r in aws_vpc_security_group_egress_rule.client : r.referenced_security_group_id == "210987654321/sg-0000000000000043"])
+    error_message = "Across accounts the server group must be written <account-id>/<group-id>."
+  }
 }
 
 run "cross_account" {

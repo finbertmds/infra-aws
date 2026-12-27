@@ -12,7 +12,7 @@ def lines_of(path, file_idx=0):
     with open(path, "rb") as f:
         for n, raw in enumerate(f.read().split(b"\n"), 1):
             if raw or n == 1:
-                yield file_idx, n, raw   # same shape as sc.textFile(use_unicode=False).zipWithIndex()
+                yield file_idx, n, raw   # same shape as stager.read_lines()
 
 
 @pytest.mark.parametrize("name, path, key", [

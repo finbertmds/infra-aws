@@ -1,6 +1,7 @@
 # Offline tests for the AWS infrastructure part (mock provider, no AWS credentials).
 # Run: terraform init -backend=false && terraform test
 
+mock_provider "cloudflare" {}
 mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available

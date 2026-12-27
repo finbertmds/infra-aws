@@ -1,6 +1,7 @@
-# Private connectivity between the four systems, each in its own VPC.
+# Private connectivity between the five systems, each in its own VPC.
 # Peering is not transitive, so every client -> server pair has its own link.
 # Airbyte <-> Dremio has none: they exchange data through S3 (IAM, not network).
+# Glue only loads into TiDB, so it has a single link.
 #
 # Provider references must be static in Terraform, hence one module block per link.
 
@@ -84,4 +85,22 @@ module "dremio_tidb" {
   client = var.dremio
   server = var.tidb
   ports  = { sql = var.ports.tidb_sql }
+}
+
+module "glue_tidb" {
+  source = "./modules/peering"
+  count  = contains(var.links, "glue-tidb") && var.glue != null && var.tidb != null ? 1 : 0
+
+  providers = {
+    aws.client = aws.glue
+    aws.server = aws.tidb
+  }
+
+  name   = "${var.name}-glue-tidb"
+  client = var.glue
+  server = var.tidb
+  ports  = { sql = var.ports.tidb_sql }
+
+  # The Glue security group allows only listed outbound traffic.
+  open_client_egress = true
 }

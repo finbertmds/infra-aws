@@ -1,6 +1,7 @@
 # One client -> server link between two VPCs (same region, same or different account):
 # peering + accepter, one route on each side, and one ingress rule per port on the
 # server security group with the client security group as source (no CIDR rule).
+# A client whose group restricts outbound traffic also gets one egress rule per port.
 # Routes and rules are separate resources; the owning stacks use no inline
 # routes/rules, so they do not see drift.
 
@@ -60,6 +61,11 @@ locals {
     var.client.account_id == var.server.account_id
     ? var.client.security_group_id
     : "${var.client.account_id}/${var.client.security_group_id}"
+  )
+  server_group_reference = (
+    var.client.account_id == var.server.account_id
+    ? var.server.security_group_id
+    : "${var.server.account_id}/${var.server.security_group_id}"
   )
 
   # Inside one account both peering resources tag the same object: keep them equal.
@@ -128,6 +134,25 @@ resource "aws_vpc_security_group_ingress_rule" "server" {
 
   security_group_id            = var.server.security_group_id
   referenced_security_group_id = local.client_group_reference
+  ip_protocol                  = "tcp"
+  from_port                    = each.value
+  to_port                      = each.value
+  description                  = "${each.key} over VPC peering ${var.name} (managed by data-platform-network)"
+
+  tags = {
+    Name = "${var.name}-${each.key}"
+  }
+
+  # A peer security group can be referenced only while the peering is active.
+  depends_on = [aws_vpc_peering_connection_accepter.this]
+}
+
+resource "aws_vpc_security_group_egress_rule" "client" {
+  provider = aws.client
+  for_each = var.open_client_egress ? var.ports : {}
+
+  security_group_id            = var.client.security_group_id
+  referenced_security_group_id = local.server_group_reference
   ip_protocol                  = "tcp"
   from_port                    = each.value
   to_port                      = each.value

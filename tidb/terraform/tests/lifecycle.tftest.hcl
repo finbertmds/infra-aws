@@ -1,6 +1,7 @@
 # Offline tests for lifecycle.tf (no AWS credentials needed).
 # Run from tidb/terraform: terraform init -backend=false && terraform test
 
+mock_provider "cloudflare" {}
 mock_provider "aws" {}
 
 override_data {

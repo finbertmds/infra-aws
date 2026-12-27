@@ -27,3 +27,5 @@ docker/.data/
 
 # Generated large sample data
 sample_data/**/generated/
+
+input.json

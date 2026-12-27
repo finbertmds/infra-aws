@@ -26,3 +26,9 @@ variable "ports" {
   description = "Label => TCP port opened on the server security group."
   type        = map(number)
 }
+
+variable "open_client_egress" {
+  description = "Also open the ports in the outbound rules of the client security group. Needed when that group does not allow all outbound traffic."
+  type        = bool
+  default     = false
+}

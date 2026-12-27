@@ -7,6 +7,7 @@ import contextlib
 import copy
 import io
 import json
+import os
 import shlex
 import shutil
 import subprocess
@@ -63,13 +64,16 @@ class FakeAws:
     """Stands in for common.RUNNER and answers the AWS CLI calls deploy.py makes."""
 
     def __init__(self, cfg, state="running", online=True, deployed=False, display_json=None,
-                 max_replicas=1):
+                 max_replicas=1, root_empty=True, root_parameter=None):
         self.cfg = cfg
         self.state = state
         self.online = online
         self.deployed = deployed
         self.display_json = display_json
         self.max_replicas = max_replicas
+        self.root_empty = root_empty
+        self.root_parameter = root_parameter
+        self.events = []
         self.calls = []
         self.sent = []  # (instance_id, script)
         self.invocations = {}
@@ -93,6 +97,22 @@ class FakeAws:
             self.sent.append((instance, script))
             self.invocations[command_id] = self.respond(instance, script)
             body = {"Command": {"CommandId": command_id}}
+        elif op == ("ssm", "get-parameter"):
+            if self.root_parameter is None:
+                return subprocess.CompletedProcess(
+                    argv, 254, "", "An error occurred (ParameterNotFound) when calling the GetParameter operation:")
+            body = {"Parameter": {"Value": self.root_parameter}}
+        elif op == ("ssm", "put-parameter"):
+            path = argv[argv.index("--cli-input-json") + 1][len("file://"):]
+            self.put_path, self.put_mode = path, os.stat(path).st_mode & 0o777
+            with open(path, encoding="utf-8") as handle:
+                self.put_request = json.load(handle)
+            if self.root_parameter is not None and not self.put_request["Overwrite"]:
+                return subprocess.CompletedProcess(
+                    argv, 254, "", "An error occurred (ParameterAlreadyExists) when calling the PutParameter operation:")
+            self.root_parameter = self.put_request["Value"]
+            self.events.append("store")
+            body = {"Version": 1}
         elif op == ("ssm", "get-command-invocation"):
             command_id = argv[argv.index("--command-id") + 1]
             code, out = self.invocations[command_id]
@@ -108,6 +128,12 @@ class FakeAws:
     def respond(self, instance, script):
         if "ssh-keygen" in script:
             return 0, PUBLIC_KEY + "\n"
+        if "ALTER USER" in script:
+            self.events.append("alter")
+            self.root_empty = False
+            return 0, "root password set\n"
+        if "TIDB_LAB_ROOT_PASSWORD=" in script:
+            return 0, f"TIDB_LAB_ROOT_PASSWORD={'empty' if self.root_empty else 'set'}\n"
         if "cluster display" in script:
             if not self.deployed:
                 return 0, "TIDB_LAB_DEPLOYED=no\n"
@@ -206,6 +232,30 @@ class DeployTest(DeployTestBase):
         self.assertLess(joined.index("cluster check"), joined.index("cluster deploy"))
         self.assertLess(joined.index("cluster deploy"), joined.index(f"{common.SERVICES_SCRIPT} start"))
         self.assertIn("PD replication.max-replicas: 1 (topology: 1)", out)
+
+    def test_root_password_is_set_before_tiproxy_starts(self):
+        fake = self.install(FakeAws(self.cfg))
+        self.run_quiet(deploy.cmd_deploy, self.cfg, self.parse("deploy"))
+        scripts = fake.all_scripts()
+
+        def index(text):
+            return next(i for i, s in enumerate(scripts) if text in s)
+
+        self.assertLess(index("cluster deploy"), index("-R pd,tikv,tiflash,tidb"))
+        self.assertLess(index("-R pd,tikv,tiflash,tidb"), index("ALTER USER"))
+        self.assertLess(index("ALTER USER"), index(f"{common.SERVICES_SCRIPT} start"))
+
+    def test_password_failure_keeps_tiproxy_down(self):
+        class Broken(FakeAws):
+            def respond(self, instance, script):
+                if "ALTER USER" in script:
+                    return 1, ""
+                return super().respond(instance, script)
+
+        fake = self.install(Broken(self.cfg))
+        with self.assertRaises(common.LabError):
+            self.run_quiet(deploy.cmd_deploy, self.cfg, self.parse("deploy"))
+        self.assertFalse(any(f"{common.SERVICES_SCRIPT} start" in s for s in fake.all_scripts()))
 
     def test_key_distribution_sends_public_key_only(self):
         fake = self.install(FakeAws(self.cfg))

@@ -3,6 +3,7 @@
 #   terraform -chdir=../<stack>/terraform output -raw subnet_id
 #   terraform -chdir=../<stack>/terraform output -raw security_group_id
 #   terraform -chdir=../<stack>/terraform output -raw private_dns_zone_id   (airbyte, tidb, dremio)
+# Riêng glue: terraform -chdir=../glue/infra/environments/dev output -raw subnet_id | security_group_id
 # Hệ thống chưa deploy: để comment, các link liên quan được bỏ qua.
 
 region = "ap-northeast-1"
@@ -34,8 +35,14 @@ airflow = {
 #   private_dns_zone_id = "Z0AAAAAAAAAAAAAAAA43"
 # }
 
+# glue = {
+#   account_id = "123456789012"
+#   subnet_id = "subnet-0aaaaaaaaaaaaaa40"
+#   security_group_id = "sg-0aaaaaaaaaaaaaa40"
+# }
+
 # Bỏ link không dùng, ví dụ Airflow không gọi thẳng TiDB/Dremio:
-# links = ["airflow-airbyte", "airbyte-tidb", "dremio-tidb"]
+# links = ["airflow-airbyte", "airbyte-tidb", "dremio-tidb", "glue-tidb"]
 
 # TiProxy thay cho TiDB:
 # ports = { tidb_sql = 6000 }

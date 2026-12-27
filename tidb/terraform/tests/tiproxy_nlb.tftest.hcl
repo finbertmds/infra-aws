@@ -1,3 +1,4 @@
+mock_provider "cloudflare" {}
 mock_provider "aws" {}
 
 override_data {
@@ -31,7 +32,7 @@ run "endpoint_disabled_by_default" {
   command = plan
 
   assert {
-    condition     = length(aws_lb.tiproxy) == 0
+    condition     = length(aws_lb.tiproxy) == 0 && length(cloudflare_dns_record.tiproxy) == 0
     error_message = "The NLB must be opt-in."
   }
 }
@@ -59,6 +60,53 @@ run "endpoint_ready_for_tls_setup" {
     )
     error_message = "Only TiProxy instances should receive the target security group."
   }
+}
+
+run "endpoint_dns_disabled_without_zone" {
+  command = plan
+
+  variables {
+    tiproxy_nlb = { hostname = "tidb.example.com" }
+  }
+
+  assert {
+    condition     = length(cloudflare_dns_record.tiproxy) == 0
+    error_message = "The Cloudflare CNAME must be opt-in."
+  }
+}
+
+run "endpoint_cloudflare_cname" {
+  command = apply
+
+  variables {
+    tiproxy_nlb = {
+      hostname             = "tidb.example.com"
+      cloudflare_zone_name = "example.com"
+    }
+  }
+
+  assert {
+    condition = (
+      cloudflare_dns_record.tiproxy[0].name == "tidb.example.com" &&
+      cloudflare_dns_record.tiproxy[0].type == "CNAME" &&
+      cloudflare_dns_record.tiproxy[0].content == aws_lb.tiproxy[0].dns_name &&
+      cloudflare_dns_record.tiproxy[0].proxied == false
+    )
+    error_message = "The DNS-only CNAME must point the hostname to the NLB."
+  }
+}
+
+run "endpoint_hostname_outside_zone" {
+  command = plan
+
+  variables {
+    tiproxy_nlb = {
+      hostname             = "tidb.example.com"
+      cloudflare_zone_name = "example.org"
+    }
+  }
+
+  expect_failures = [var.tiproxy_nlb]
 }
 
 run "endpoint_client_allowlist" {

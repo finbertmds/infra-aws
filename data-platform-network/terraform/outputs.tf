@@ -6,5 +6,6 @@ output "links" {
     { for m in module.airflow_dremio : "airflow-dremio" => m.link },
     { for m in module.airbyte_tidb : "airbyte-tidb" => m.link },
     { for m in module.dremio_tidb : "dremio-tidb" => m.link },
+    { for m in module.glue_tidb : "glue-tidb" => m.link },
   )
 }

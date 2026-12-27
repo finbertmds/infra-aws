@@ -38,3 +38,13 @@ output "trigger_dlq_url" {
 output "vpc_id" {
   value = module.platform.vpc_id
 }
+
+output "subnet_id" {
+  description = "Pass it to the data-platform-network stack as glue.subnet_id."
+  value       = module.platform.subnet_id
+}
+
+output "security_group_id" {
+  description = "Pass it to the data-platform-network stack as glue.security_group_id."
+  value       = module.platform.security_group_id
+}

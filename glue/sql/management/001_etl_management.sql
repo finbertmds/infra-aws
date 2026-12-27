@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS `etl_file_history` (
     `last_seen_at`   DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     `processed_at`   DATETIME(6)   NULL,
     PRIMARY KEY (`file_id`) CLUSTERED,
-    UNIQUE KEY `uk_file_version` (`dataset`, `bucket`, `s3_key`(512), `version_id`(255)),
+    UNIQUE KEY `uk_file_version` (`dataset`, `bucket`, `s3_key`(512), `version_id`(128)),
     KEY `idx_file_dataset_status` (`dataset`, `status`, `source_ts`),
     KEY `idx_file_batch` (`batch_id`)
 ) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin COMMENT = 'Imported S3 object versions';

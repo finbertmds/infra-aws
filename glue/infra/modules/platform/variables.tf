@@ -107,6 +107,18 @@ variable "tidb_cidr_blocks" {
   default = []
 }
 
+variable "tidb_tls" {
+  description = "Use TLS to TiDB. May be false only in dev, for a TiDB lab without a certificate."
+  type        = bool
+  default     = true
+  nullable    = false
+
+  validation {
+    condition     = var.tidb_tls || var.environment == "dev"
+    error_message = "tidb_tls = false is allowed only in the dev environment."
+  }
+}
+
 variable "tidb_ca_s3_uri" {
   type    = string
   default = ""

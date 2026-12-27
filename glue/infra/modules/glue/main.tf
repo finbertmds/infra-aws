@@ -116,14 +116,17 @@ resource "aws_glue_job" "this" {
   }
 
   # Arguments the workflow may NOT override (job identity, data location, credentials).
-  non_overridable_arguments = {
+  non_overridable_arguments = merge({
     "--DATASET"        = each.key
     "--CONFIG_URI"     = "${local.etl_s3}/config/datasets/"
     "--DATA_BUCKET"    = var.data_bucket_name
     "--SECRET_ID"      = var.tidb_secret_arn
     "--HMAC_SECRET_ID" = each.value.hmac ? var.hmac_secret_arn : "none"
     "--TIDB_CA_URI"    = var.tidb_ca_s3_uri == "" ? "none" : var.tidb_ca_s3_uri
-  }
+    },
+    # The job uses TLS unless told otherwise, so the argument exists only when TLS is off.
+    var.tidb_tls ? {} : { "--TIDB_TLS" = "false" },
+  )
 
   default_arguments = merge(
     {

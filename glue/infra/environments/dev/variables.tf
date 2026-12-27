@@ -99,6 +99,13 @@ variable "tidb_cidr_blocks" {
   default = []
 }
 
+# Exists only in dev: stg and prd always use TLS.
+variable "tidb_tls" {
+  description = "Use TLS to TiDB. False sends the password handshake and all data unencrypted; only for the private TiDB lab with test data."
+  type        = bool
+  default     = true
+}
+
 variable "tidb_ca_s3_uri" {
   type    = string
   default = ""

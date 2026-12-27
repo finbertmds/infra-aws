@@ -38,3 +38,13 @@ output "trigger_dlq_url" {
 output "vpc_id" {
   value = module.network.vpc_id
 }
+
+output "subnet_id" {
+  description = "One Glue subnet, input of the data-platform-network stack. Peering adds its route to the route table of this subnet only."
+  value       = module.network.subnets[0].id
+}
+
+output "security_group_id" {
+  description = "Security group of the Glue job ENIs, input of the data-platform-network stack."
+  value       = module.network.glue_security_group_id
+}

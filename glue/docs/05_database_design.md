@@ -32,7 +32,7 @@ Tương thích: TiDB v7.5+/v8.x, gồm `AUTO_RANDOM`, `CLUSTERED`/`NONCLUSTERED`
 
 ### 1.3 Index, unique, transaction
 
-- `uk_file_version (dataset, bucket, s3_key(512), version_id(255))` dùng để chống trùng. Prefix index đủ cho key S3 dưới 512 ký tự (**[Assumption]** về naming convention).
+- `uk_file_version (dataset, bucket, s3_key(512), version_id(128))` dùng để chống trùng. Prefix index đủ cho key S3 dưới 512 ký tự (**[Assumption]** về naming convention).
 - `etl_batch_history`: PK `NONCLUSTERED` + `SHARD_ROW_ID_BITS=4` (UUID làm PK, tránh hotspot ghi), index `(dataset, started_at)` và `(dataset, status, started_at)`.
 - `etl_error_detail`, `etl_file_history`: PK `AUTO_RANDOM` để phân tán ghi.
 - Bảng staging có PK `(batch_id, row_key) CLUSTERED`. `row_key` là SHA-256 nên ghi song song được phân tán.

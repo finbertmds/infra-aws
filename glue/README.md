@@ -38,7 +38,7 @@ Các diagram chi tiết nằm trong `docs/diagrams/`, gồm architecture, networ
 ```
 glue/
 ├── PLAN.md, README.md, pyproject.toml, requirements*.txt
-├── docs/                     01–08 design docs, cost/cost_model.py, diagrams/
+├── docs/                     01–09 design docs, cost/cost_model.py, diagrams/
 ├── infra/
 │   ├── bootstrap/            remote-state bucket
 │   ├── modules/              network, storage, security, iam, glue, orchestration, monitoring, platform
@@ -106,7 +106,11 @@ Apply (có xác nhận):
 
 Sau khi apply cần: chạy SQL migration, ghi secret TiDB/HMAC, upload CA và smoke test (xem [docs/08 §5](docs/08_deployment_guide.md)). Trigger mặc định tắt (`enable_triggers = false`).
 
+Xóa môi trường dev: [docs/09 §7](docs/09_run_jobs_dev.md).
+
 ## 7. Glue job execution
+
+Lần đầu ở dev với TiDB lab: chạy `scripts/init_tidb_dev.py` để tạo schema, user và secret ([docs/08 §5](docs/08_deployment_guide.md)). Lệnh chạy từng dataset mẫu và kết quả mong đợi: [docs/09](docs/09_run_jobs_dev.md).
 
 ```bash
 aws stepfunctions start-execution --state-machine-arn "<state_machine_arn>" --input file://input.json
@@ -115,8 +119,10 @@ aws stepfunctions start-execution --state-machine-arn "<state_machine_arn>" --in
 ```json
 {"dataset": "ms_line_col", "job_name": "dataint-dev-ms-line-col",
  "s3_key": "raw/ms_line_col/MS_LINE_COL_20261217090000.tsv", "s3_version_id": "<version-id>",
- "trigger": "manual", "force_rerun": "false"}
+ "trigger": "event", "force_rerun": "false"}
 ```
+
+`trigger = "event"` nạp đúng file trong `s3_key`, kể cả khi chạy tay. `manual` và `schedule` bỏ qua `s3_key` và nạp mọi file chưa xử lý.
 
 Với dataset chạy theo schedule (`pos_transaction`), đặt `"s3_key": "none", "s3_version_id": "none", "trigger": "schedule"`. Job sẽ tự lấy các file chưa xử lý.
 

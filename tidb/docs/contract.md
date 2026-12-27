@@ -17,7 +17,7 @@ Mọi đường dẫn tính từ `tidb/`.
 
 Một root module duy nhất trong `tidb/terraform/`. Provider `hashicorp/aws` 6.46.0, `allowed_account_ids = [var.account_id]`, `region = var.region`, `default_tags` lấy `local.common_tags`.
 
-Không dùng data source `aws_iam_policy_document`; viết policy bằng `jsonencode(...)` để `terraform test` với `mock_provider` chạy được. Mọi file `tests/*.tftest.hcl` tự khai báo `mock_provider "aws"` và `override_data` cho các data source bên dưới.
+Không dùng data source `aws_iam_policy_document`; viết policy bằng `jsonencode(...)` để `terraform test` với `mock_provider` chạy được. Mọi file `tests/*.tftest.hcl` tự khai báo `mock_provider "aws"`, `mock_provider "cloudflare"` và `override_data` cho các data source bên dưới.
 
 ### Do AWS infrastructure cung cấp
 
@@ -103,14 +103,16 @@ Entry point `python3 scripts/lab.py <lệnh>` chạy từ `tidb/`. Chỉ dùng t
 - `RUNNER(argv, timeout) -> subprocess.CompletedProcess`: biến module, test thay thế bằng fake.
 - Hằng `SERVICES_SCRIPT = "/usr/local/bin/tidb-lab-services"`.
 
-`scripts/tidblab/cli.py` (agent chính) nạp `deploy.register(subparsers)` và `lifecycle.register(subparsers)`. Mỗi `register` thêm subcommand và gọi `parser.set_defaults(func=handler, mutates=bool)`. `handler(cfg, args) -> int`. CLI gọi `verify_account` trước mọi lệnh có `mutates=True`.
+`scripts/tidblab/credentials.py` (deployment) quản lý mật khẩu `root` tại SSM `SecureString` `/tidb-lab/<name>/root-password`. `deploy` gọi `ensure_root_password(cfg, remote)` sau khi TiDB chạy và trước khi bật TiProxy. Không gửi mật khẩu gốc tới node; chỉ gửi hash `mysql_native_password`.
+
+`scripts/tidblab/cli.py` (agent chính) nạp `credentials.register(subparsers)`, `deploy.register(subparsers)` và `lifecycle.register(subparsers)`. Mỗi `register` thêm subcommand và gọi `parser.set_defaults(func=handler, mutates=bool)`. `handler(cfg, args) -> int`. CLI gọi `verify_account` trước mọi lệnh có `mutates=True`.
 
 Lệnh:
 
 | Lệnh | Chủ sở hữu |
 |---|---|
 | `start`, `stop`, `status` | lifecycle |
-| `deploy`, `scale-out`, `check`, `topology`, `tunnel`, `tunnel-dashboard`, `tunnel-grafana` | deployment |
+| `deploy`, `scale-out`, `check`, `topology`, `tunnel`, `tunnel-dashboard`, `tunnel-grafana`, `root-password` | deployment |
 
 ## Script dịch vụ trên node điều khiển
 

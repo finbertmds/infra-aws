@@ -1,5 +1,6 @@
 -r requirements.txt
 pytest>=8.0
 boto3>=1.34
+botocore[crt]  # credentials from `aws login`
 # Optional: install only on Python 3.10-3.13 with Java 17/21 to run Spark tests locally.
 # pyspark==4.1.1

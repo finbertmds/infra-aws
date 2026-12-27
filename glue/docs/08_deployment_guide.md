@@ -60,6 +60,18 @@ Terraform upload `src/jobs/*.py`, `dist/*.whl`, `src/config/datasets/*.json`, `s
 
 ## 5. Sau khi apply
 
+**Dev dùng TiDB lab (`infra-aws/tidb`)**: thay bước 1–3 bên dưới bằng một script, bỏ qua bước 4–5. Mở tunnel ở terminal riêng, dùng cổng local 14000 vì 4000 thường đã bị TiDB Docker chiếm:
+
+```bash
+aws ssm start-session --region ap-northeast-1 --target <instance id của tidb-1> --document-name AWS-StartPortForwardingSession --parameters 'portNumber=["4000"],localPortNumber=["14000"]'
+```
+
+Script tạo database `dataint`, bảng, role, user `etl_loader` (mật khẩu sinh ngẫu nhiên, không in ra) và ghi secret TiDB + HMAC. Chạy lại được; mỗi lần chạy sẽ đổi mật khẩu `etl_loader`:
+
+```bash
+.venv/bin/python scripts/init_tidb_dev.py --port 14000 --tidb-secret-id "$(terraform -chdir=infra/environments/dev output -raw tidb_secret_arn)" --hmac-secret-id "$(terraform -chdir=infra/environments/dev output -raw hmac_secret_arn)"
+```
+
 1. **TiDB**:
    - Tạo database, chạy lần lượt `sql/management/001_*.sql`, `sql/ddl/*.sql`, `sql/staging/*.sql` bằng tài khoản migrator.
    - Tạo role và user theo `sql/grants/001_roles.sql` (`REQUIRE SSL`).
@@ -71,11 +83,11 @@ Terraform upload `src/jobs/*.py`, `dist/*.whl`, `src/config/datasets/*.json`, `s
 3. **HMAC key** (nếu dùng customer_ri): sinh 32 byte ngẫu nhiên và lưu `{"hmac_key":"<base64>"}` vào `hmac_secret_arn`.
 4. **CA TiDB Cloud**: tải từ console, `aws s3 cp ca.pem s3://<etl-bucket>/certs/tidb-ca.pem`, rồi đặt `tidb_ca_s3_uri` và apply lại.
 5. **PrivateLink**: accept trên TiDB Cloud console, sau đó đặt `tidb_private_dns_enabled = true` và apply.
-6. **Smoke test** (trigger vẫn tắt):
+6. **Smoke test** (trigger vẫn tắt; đủ 4 dataset mẫu: [09](09_run_jobs_dev.md)):
    ```bash
    aws s3 cp sample_data/ms_line_col/input/MS_LINE_COL_20261217090000.tsv "s3://<data-bucket>/raw/ms_line_col/"
    v="$(aws s3api head-object --bucket "<data-bucket>" --key raw/ms_line_col/MS_LINE_COL_20261217090000.tsv --query VersionId --output text)"
-   aws stepfunctions start-execution --state-machine-arn "<arn>" --input '{"dataset":"ms_line_col","job_name":"dataint-dev-ms-line-col","s3_key":"raw/ms_line_col/MS_LINE_COL_20261217090000.tsv","s3_version_id":"'"$v"'","trigger":"manual","force_rerun":"false"}'
+   aws stepfunctions start-execution --state-machine-arn "<arn>" --input '{"dataset":"ms_line_col","job_name":"dataint-dev-ms-line-col","s3_key":"raw/ms_line_col/MS_LINE_COL_20261217090000.tsv","s3_version_id":"'"$v"'","trigger":"event","force_rerun":"false"}'
    ```
    Kiểm tra: `SELECT * FROM ms_line_col;` và `SELECT * FROM etl_batch_history ORDER BY started_at DESC LIMIT 5;`.
 7. Chạy lại cùng lệnh: batch phải là SKIPPED. Upload file lỗi `MS_LINE_COL_20261217100000.tsv`: phải FAILED và nhận được SNS.

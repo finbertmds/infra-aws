@@ -1,5 +1,5 @@
 # One provider per system, so each system may live in its own AWS account.
-# While all systems share one account, the four providers use the same
+# While all systems share one account, the five providers use the same
 # credentials; moving a system only changes its variable, not this code.
 # A system set to null still gets a provider (default credentials, unused).
 
@@ -71,6 +71,26 @@ provider "aws" {
 
   dynamic "assume_role" {
     for_each = try(var.dremio.assume_role_arn, null) == null ? [] : [var.dremio.assume_role_arn]
+
+    content {
+      role_arn     = assume_role.value
+      session_name = "data-platform-network"
+    }
+  }
+
+  default_tags {
+    tags = local.common_tags
+  }
+}
+
+provider "aws" {
+  alias               = "glue"
+  region              = var.region
+  profile             = try(var.glue.profile, null)
+  allowed_account_ids = var.glue == null ? null : [var.glue.account_id]
+
+  dynamic "assume_role" {
+    for_each = try(var.glue.assume_role_arn, null) == null ? [] : [var.glue.assume_role_arn]
 
     content {
       role_arn     = assume_role.value

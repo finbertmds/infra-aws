@@ -1,6 +1,7 @@
 # Topology rendering tests. No AWS calls: the provider is mocked.
 # Run from tidb/terraform: terraform init -backend=false && terraform test
 
+mock_provider "cloudflare" {}
 mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available

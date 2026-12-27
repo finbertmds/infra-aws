@@ -50,12 +50,14 @@ Các bước của `deploy`:
 4. Ghi topology vào `/home/ubuntu/tidb-lab/topology.yaml`.
 5. Cài `tidb-lab-services` và file cấu hình.
 6. Nếu `tiup cluster display` chưa thấy cluster: chạy `tiup cluster check --apply` (cảnh báo trên máy lab nhỏ được bỏ qua) rồi `tiup cluster deploy`. Nếu cluster đã có, bỏ qua và in thông báo.
-7. `tidb-lab-services start`.
-8. `tiup cluster display` và so `replication.max-replicas` của PD với topology.
+7. Khởi động PD, TiKV, TiFlash và TiDB. TiProxy chưa chạy ở bước này.
+8. Nếu `root` chưa có mật khẩu: sinh mật khẩu, lưu vào SSM rồi đặt trong TiDB. Nếu đã có, giữ nguyên. Lần đầu bước này cài `mysql-client-core-8.0` trên `tidb-1`.
+9. `tidb-lab-services start`, bật nốt TiProxy và monitoring.
+10. `tiup cluster display` và so `replication.max-replicas` của PD với topology.
 
 Chạy lại `deploy` an toàn: khóa, TiUP, file và cluster đã có đều được giữ. `deploy` không thêm node mới vào cluster đã tồn tại; dùng `scale-out`.
 
-Sau deploy, user `root` của TiDB chưa có mật khẩu. Database chỉ truy cập được qua SSM tunnel, nhưng nên đặt mật khẩu ngay (xem phần SQL).
+Nếu bước 8 lỗi, `deploy` dừng trước khi bật TiProxy; chạy lại `deploy` để tiếp tục với cùng mật khẩu đã lưu. Xem [Mật khẩu root](#mật-khẩu-root).
 
 ## Kiểm tra cluster
 
@@ -90,16 +92,41 @@ python3 scripts/lab.py tunnel --exec --local-port 14000   # khi cổng 4000 trê
 Ở terminal khác:
 
 ```bash
-mysql --comments -h 127.0.0.1 -P 4000 -u root
+mysql --comments -h 127.0.0.1 -P 4000 -u root -p
 ```
 
-Đặt mật khẩu cho `root` lần đầu:
+Nếu cổng 4000 trên máy đang có TiDB khác (ví dụ Docker), lệnh trên vào nhầm server đó. Dùng `--local-port 14000` cùng `-P 14000`, và chạy `SELECT VERSION();` để đối chiếu với `tidb_version` trước khi thay đổi dữ liệu.
+
+### Mật khẩu root
+
+`deploy` sinh mật khẩu ngẫu nhiên và lưu dạng `SecureString` tại `/tidb-lab/<name>/root-password` trong SSM Parameter Store. Node chỉ nhận hash; mật khẩu không nằm trong Terraform state hay lịch sử Run Command.
+
+Lấy lại mật khẩu:
+
+```bash
+python3 scripts/lab.py root-password            # in ra màn hình
+python3 scripts/lab.py root-password | pbcopy   # macOS: chép vào clipboard, không hiện
+```
+
+Hoặc dùng AWS CLI:
+
+```bash
+aws ssm get-parameter --name /tidb-lab/<name>/root-password --with-decryption --query Parameter.Value --output text --region <region>
+```
+
+Cluster đã có mật khẩu do bạn tự đặt: lưu mật khẩu đang dùng vào SSM. Lệnh hỏi mật khẩu ở dạng ẩn, không đổi gì trong TiDB và không kiểm tra được mật khẩu đúng hay sai.
+
+```bash
+python3 scripts/lab.py root-password --import
+```
+
+Đổi mật khẩu: đăng nhập qua tunnel, chạy câu SQL dưới đây, rồi cập nhật SSM bằng `python3 scripts/lab.py root-password --import --overwrite`. Nếu bỏ qua bước sau, SSM vẫn giữ mật khẩu cũ.
 
 ```sql
-ALTER USER 'root'@'%' IDENTIFIED BY '<mật khẩu của bạn>';
+ALTER USER 'root'@'%' IDENTIFIED BY '<mật khẩu mới>';
 ```
 
-Sau đó kết nối bằng `mysql ... -u root -p`.
+Ai có quyền `ssm:GetParameter` trên tham số này đều đọc được mật khẩu, kể cả người có quyền root trên node, vì `AmazonSSMManagedInstanceCore` cho phép node đọc tham số SSM.
 
 ## Bật monitoring và Top SQL
 
@@ -239,7 +266,7 @@ Nếu bật TiFlash/TiProxy ngay từ đầu (trước lần `deploy` đầu ti�
 
 Đặt `tiproxy_nlb.hostname` trong `terraform/lab.auto.tfvars` và giữ `allowed_ipv4_cidrs = []` trong lần tạo đầu. Terraform tạo NLB IPv4, listener TCP `6000` và target group cho các node TiProxy. NLB dùng subnet hiện tại của lab. Rule từ NLB chỉ mở cổng SQL trên security group của TiProxy.
 
-1. Chạy `terraform -chdir=terraform output -json tiproxy_endpoint`. Tạo CNAME từ `hostname` tới `nlb_dns_name` trên Cloudflare ở chế độ **DNS only**. Khi cấp chứng chỉ Let’s Encrypt với `certbot certonly --manual --preferred-challenges dns -d <hostname>`, tạo TXT `_acme-challenge` với giá trị Certbot cung cấp và chờ bản ghi xuất hiện trước khi xác nhận trong Certbot. [Let’s Encrypt DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
+1. Chạy `terraform -chdir=terraform output -json tiproxy_endpoint`. Nếu đặt `tiproxy_nlb.cloudflare_zone_name`, `terraform apply` tự tạo CNAME **DNS only** từ `hostname` tới `nlb_dns_name`. Khi đó `plan`, `apply` và `destroy` cần biến môi trường `CLOUDFLARE_API_TOKEN` có quyền **Zone:Zone:Read** và **Zone:DNS:Edit** trên zone; không ghi token vào tfvars. Nếu để trống, tạo CNAME này thủ công. Khi cấp chứng chỉ Let’s Encrypt với `certbot certonly --manual --preferred-challenges dns -d <hostname>`, tạo TXT `_acme-challenge` với giá trị Certbot cung cấp và chờ bản ghi xuất hiện trước khi xác nhận trong Certbot. [Let’s Encrypt DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
 2. Cài `fullchain.pem` và `privkey.pem` trên từng node TiProxy bằng kênh được bảo vệ, cấp quyền đọc riêng cho dịch vụ và cấu hình `security.server-tls.cert/key` trong TiUP. Giữ private key ngoài repo, Terraform state và log SSM. [TLS của TiProxy](https://docs.pingcap.com/tidb/stable/tiproxy-overview/#security)
 3. Xác nhận phía TiDB yêu cầu TLS cho các kết nối SQL public và TiProxy chỉ dùng TLS với backend khi client cũng dùng TLS. Cấu hình `require-backend-tls = true` riêng lẻ chỉ yêu cầu TLS từ proxy đến TiDB. Nếu dùng `require_secure_transport` trên TiDB, kiểm tra trước rằng các kết nối trực tiếp và kết nối quản trị đang dùng TLS, vì biến này áp dụng cho cả cluster. Kiểm tra tài khoản SQL được phép sử dụng endpoint đã đặt mật khẩu. [TiDB yêu cầu TLS](https://docs.pingcap.com/tidb/stable/enable-tls-between-clients-and-servers/)
 4. Cho phép một CIDR thử nghiệm trước. Kiểm tra target healthy và `mysql --host <hostname> --port 6000 --ssl-mode=VERIFY_IDENTITY --ssl-ca=<CA-bundle> --user <user> -p` chạy được `SELECT 1`. Dùng lại tài khoản đó với `--ssl-mode=DISABLED` để xác nhận đăng nhập không mã hóa bị từ chối. Sau khi đạt hai kiểm tra, đặt `allowed_ipv4_cidrs = ["0.0.0.0/0"]` nếu muốn mở public, hoặc đặt các CIDR được phép.

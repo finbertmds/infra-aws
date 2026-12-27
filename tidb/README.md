@@ -6,7 +6,7 @@ Chạy các lệnh trong hướng dẫn này từ thư mục `tidb/` (`cd tidb` 
 
 Stack Terraform độc lập này dựng một cụm TiDB lab gồm **3 EC2: 1 PD + 1 TiKV + 1 TiDB** trong VPC riêng tại `ap-northeast-1`. Cụm chỉ chạy theo phiên: một lệnh bật cả cụm, cụm tự tắt sau **4 giờ** tính từ lúc bắt đầu phiên, và có lệnh tắt thủ công. Thiết kế và lý do: [PLAN.md](PLAN.md), [infra.md](infra.md).
 
-> **Trạng thái kiểm chứng.** Mã đã qua kiểm tra cục bộ: `terraform validate`, `terraform test` với provider giả lập (17 run), 88 unit test Python với AWS giả lập, `shellcheck`. **Chưa chạy `terraform plan`/`apply` trên AWS và chưa có kiểm chứng thực tế.** Làm mục [Kiểm chứng trên AWS](#kiểm-chứng-trên-aws-bằng-phiên-rút-ngắn) trước khi tin vào cơ chế tự tắt.
+> **Trạng thái kiểm chứng.** Mã đã qua kiểm tra cục bộ: `terraform validate`, `terraform test` với provider giả lập (27 run), 113 unit test Python với AWS giả lập, `shellcheck`. **Chưa chạy `terraform plan`/`apply` trên AWS và chưa có kiểm chứng thực tế.** Làm mục [Kiểm chứng trên AWS](#kiểm-chứng-trên-aws-bằng-phiên-rút-ngắn) trước khi tin vào cơ chế tự tắt.
 
 Cụm **không có HA**: một PD, một TiKV, `replication.max-replicas = 1`. Cấu hình máy thấp hơn khuyến nghị phát triển/test của PingCAP; chỉ dùng để test chức năng, không dùng làm benchmark.
 
@@ -83,7 +83,21 @@ TiDB ghim `v8.5.0` (LTS) qua biến `tidb_version`. Kiểm tra bản vá LTS m�
    python3 scripts/lab.py deploy
    ```
 
-   `deploy` sinh khóa SSH trên `tidb-1`, phân phối public key, cài TiUP, ghi topology, cài `tidb-lab-services`, chạy `tiup cluster check --apply`, `tiup cluster deploy` (bỏ qua nếu cluster đã tồn tại), khởi động dịch vụ và kiểm tra `max-replicas`. Gọi lại an toàn.
+   `deploy` sinh khóa SSH trên `tidb-1`, phân phối public key, cài TiUP, ghi topology, cài `tidb-lab-services`, chạy `tiup cluster check --apply`, `tiup cluster deploy` (bỏ qua nếu cluster đã tồn tại), đặt mật khẩu `root` nếu chưa có, khởi động dịch vụ và kiểm tra `max-replicas`. Gọi lại an toàn.
+
+4. Lấy mật khẩu `root` mà `deploy` vừa sinh và lưu vào SSM Parameter Store. Lệnh in mật khẩu ra màn hình:
+
+   ```bash
+   python3 scripts/lab.py root-password
+   ```
+
+   Trên macOS, chép thẳng vào clipboard để không hiện mật khẩu:
+
+   ```bash
+   python3 scripts/lab.py root-password | pbcopy
+   ```
+
+   Nếu lệnh báo tham số chưa tồn tại vì cluster đã có mật khẩu do bạn tự đặt, lưu mật khẩu đó bằng `python3 scripts/lab.py root-password --import`. Chi tiết: [Mật khẩu root](docs/operations-tidb.md#mật-khẩu-root).
 
 CLI đọc cấu hình từ `terraform output -json lab_config`. Có thể truyền file JSON qua `--config` hoặc biến `TIDB_LAB_CONFIG`. Mọi lệnh thay đổi trạng thái đều kiểm tra tài khoản AWS hiện tại khớp `account_id` trước khi chạy.
 
@@ -94,6 +108,7 @@ CLI đọc cấu hình từ `terraform output -json lab_config`. Có thể truy�
 | Bắt đầu phiên (bật cả cụm, khởi động PD → TiKV → TiDB) | `python3 scripts/lab.py start` |
 | Xem trạng thái node, SSM, hạn tự tắt, lịch, khóa | `python3 scripts/lab.py status` |
 | Mở tunnel SQL tới `tidb-1:4000` | `python3 scripts/lab.py tunnel --exec` |
+| Lấy mật khẩu `root` của TiDB | `python3 scripts/lab.py root-password` |
 | Mở TiDB Dashboard trên cổng local `2379` | `python3 scripts/lab.py tunnel-dashboard --exec` |
 | Mở Grafana trên cổng local `3000` | `python3 scripts/lab.py tunnel-grafana --exec` |
 | Kiểm tra cluster và replica | `python3 scripts/lab.py check` |
@@ -105,10 +120,10 @@ CLI đọc cấu hình từ `terraform output -json lab_config`. Có thể truy�
 Khi tunnel đang mở, ở terminal khác:
 
 ```bash
-mysql --comments -h 127.0.0.1 -P 4000 -u root
+mysql --comments -h 127.0.0.1 -P 4000 -u root -p
 ```
 
-User `root` ban đầu không có mật khẩu; database chỉ truy cập được qua tunnel. Đặt mật khẩu theo [docs/operations-tidb.md](docs/operations-tidb.md).
+`deploy` tự đặt mật khẩu `root` ở lần đầu và lưu vào SSM Parameter Store. Cách lấy lại, đổi hoặc nhập mật khẩu có sẵn: [Mật khẩu root](docs/operations-tidb.md#mật-khẩu-root). Nếu cổng 4000 trên máy đang có TiDB khác (ví dụ Docker), mở tunnel với `--local-port 14000` và dùng `-P 14000`.
 
 Quy tắc phiên:
 
@@ -273,7 +288,7 @@ terraform -chdir=terraform destroy -auto-approve
 
 Xóa schedule group cũng xóa mọi lịch phiên còn lại trong group.
 
-Sau khi destroy xong, xóa các tham số SSM còn sót (`/tidb-lab/<name>/session` và `lock`). Lệnh liệt kê, yêu cầu gõ tên lab để xác nhận, và từ chối nếu EC2 hoặc ổ EBS của lab còn tồn tại. **Không khôi phục được**; hai tham số này không chứa mật khẩu.
+Sau khi destroy xong, xóa các tham số SSM còn sót (`/tidb-lab/<name>/session`, `lock` và `root-password`). Lệnh liệt kê, yêu cầu gõ tên lab để xác nhận, và từ chối nếu EC2 hoặc ổ EBS của lab còn tồn tại. **Không khôi phục được**; `root-password` chứa mật khẩu `root` của TiDB, nên hãy lưu lại trước nếu còn cần (ví dụ để khôi phục từ snapshot).
 
 ```bash
 python3 scripts/lab.py purge-parameters

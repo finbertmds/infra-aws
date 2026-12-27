@@ -157,15 +157,48 @@ variable "dremio" {
   }
 }
 
+variable "glue" {
+  description = "Glue system: owner account, one job subnet and the job security group; optional private_dns_zone_id (its private name becomes resolvable from the callers) and profile / assume_role_arn to reach that account. Null: not deployed, its links are skipped."
+  type = object({
+    account_id          = string
+    subnet_id           = string
+    security_group_id   = string
+    private_dns_zone_id = optional(string)
+    profile             = optional(string)
+    assume_role_arn     = optional(string)
+  })
+  default = null
+
+  validation {
+    condition = var.glue == null || try(
+      can(regex("^[0-9]{12}$", var.glue.account_id)) &&
+      can(regex("^subnet-[0-9a-f]{8,17}$", var.glue.subnet_id)) &&
+      can(regex("^sg-[0-9a-f]{8,17}$", var.glue.security_group_id)),
+      false,
+    )
+    error_message = "glue needs a 12-digit account_id, a subnet-... ID and an sg-... ID."
+  }
+
+  validation {
+    condition     = try(var.glue.private_dns_zone_id, null) == null || can(regex("^Z[A-Z0-9]{5,31}$", var.glue.private_dns_zone_id))
+    error_message = "glue.private_dns_zone_id must be a hosted zone ID such as Z0123456789ABCDEFGHIJ, or null."
+  }
+
+  validation {
+    condition     = try(var.glue.assume_role_arn, null) == null || can(regex("^arn:aws:iam::[0-9]{12}:role/.+$", var.glue.assume_role_arn))
+    error_message = "glue.assume_role_arn must be an IAM role ARN, or null."
+  }
+}
+
 variable "links" {
   description = "Links to create, <client>-<server>. A link also needs both systems to be set. Remove the ones you do not use."
   type        = set(string)
-  default     = ["airflow-airbyte", "airflow-tidb", "airflow-dremio", "airbyte-tidb", "dremio-tidb"]
+  default     = ["airflow-airbyte", "airflow-tidb", "airflow-dremio", "airbyte-tidb", "dremio-tidb", "glue-tidb"]
   nullable    = false
 
   validation {
-    condition     = length(setsubtract(var.links, ["airflow-airbyte", "airflow-tidb", "airflow-dremio", "airbyte-tidb", "dremio-tidb"])) == 0
-    error_message = "links may contain only airflow-airbyte, airflow-tidb, airflow-dremio, airbyte-tidb and dremio-tidb."
+    condition     = length(setsubtract(var.links, ["airflow-airbyte", "airflow-tidb", "airflow-dremio", "airbyte-tidb", "dremio-tidb", "glue-tidb"])) == 0
+    error_message = "links may contain only airflow-airbyte, airflow-tidb, airflow-dremio, airbyte-tidb, dremio-tidb and glue-tidb."
   }
 }
 

@@ -75,9 +75,10 @@ Thông tin TiDB Cloud (docs ngày 2026-12-17):
 | Tình huống | Thiết kế |
 |---|---|
 | TiDB trên EC2/EKS trong cùng VPC | `tidb_cidr_blocks = [<cidr subnet TiDB>]` để mở egress 4000. Trên SG của TiDB (do bên TiDB quản lý) mở inbound 4000 từ SG `glue`. |
-| TiDB ở VPC khác (cùng region) | VPC peering hoặc Transit Gateway, cộng route tới CIDR TiDB và `tidb_cidr_blocks` |
-| TiDB khác region (ví dụ lab hiện có trong `infra-aws/tidb` ở ap-southeast-2) | Inter-region peering/TGW: có thêm phí truyền dữ liệu inter-region và độ trễ. Chỉ nên dùng cho thử nghiệm. **Khuyến nghị**: dựng TiDB DEV trong cùng region. |
-| TLS self-hosted | Bật `security.ssl-*` trên TiDB, phát hành cert có SAN đúng hostname, đưa CA lên `certs/` |
+| TiDB ở VPC khác, cùng region (lab `infra-aws/tidb`) | VPC peering do stack [`data-platform-network`](../../data-platform-network/README.md) quản lý (link `glue-tidb`): peering, route hai chiều, egress trên SG `glue`, inbound trên SG TiDB và private DNS. Stack glue **không** cần `tidb_cidr_blocks` |
+| TiDB ở VPC khác, nối bằng Transit Gateway | Route tới CIDR TiDB và `tidb_cidr_blocks` |
+| TiDB khác region | Inter-region peering/TGW: có thêm phí truyền dữ liệu inter-region và độ trễ. Chỉ nên dùng cho thử nghiệm. **Khuyến nghị**: dựng TiDB DEV trong cùng region. |
+| TLS self-hosted | Bật `security.ssl-*` trên TiDB, phát hành cert có SAN đúng hostname, đưa CA lên `certs/`. Riêng dev với TiDB lab chưa có cert: `tidb_tls = false` (chỉ dữ liệu test) |
 | Lưu ý | Không dùng NLB public / IP public cho DB |
 
 ## 5. DNS

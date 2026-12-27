@@ -19,7 +19,7 @@ import shlex
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
-from . import common
+from . import common, credentials
 
 REMOTE_DIR = Path(__file__).resolve().parents[1] / "remote"
 SERVICES_SCRIPT_SRC = REMOTE_DIR / "tidb-lab-services.sh"
@@ -299,6 +299,25 @@ run_logged tiup-deploy U "$TIUP" cluster deploy {name} {version} {TOPOLOGY_PATH}
                       f"see {LOG_DIR} on {node}"))
 
 
+def start_core(cfg: dict) -> None:
+    """Start everything SQL needs except TiProxy, which may be reachable from the Internet."""
+    name = shlex.quote(tiup_cluster_name(cfg))
+    script = f"""run_logged tiup-start-core U "$TIUP" cluster start {name} -R pd,tikv,tiflash,tidb
+"""
+    node = cfg["control_node"]
+    _echo(_require_ok(run_remote(cfg, node, script, 1800, "start-core"), "starting PD, TiKV and TiDB", node,
+                      f"see {LOG_DIR}"))
+
+
+def set_root_password(cfg: dict) -> None:
+    node = cfg["control_node"]
+
+    def remote(script: str, timeout: int, step: str) -> str:
+        return _require_ok(run_remote(cfg, node, script, timeout, step), step, node).stdout
+
+    credentials.ensure_root_password(cfg, remote)
+
+
 def services(cfg: dict, action: str, timeout: int = 1800) -> common.SsmResult:
     script = f"""run_logged services-{action} {common.SERVICES_SCRIPT} {action}
 """
@@ -353,32 +372,38 @@ def cmd_deploy(cfg: dict, args: argparse.Namespace) -> int:
     require_running(cfg)
     all_keys = common.node_keys(cfg)
 
-    common.log("step 1/8: SSH key on the control node")
+    common.log("step 1/10: SSH key on the control node")
     public_key = ensure_ssh_key(cfg)
     print(f"TiUP public key: {public_key}")
 
-    common.log("step 2/8: authorize the public key on every node")
+    common.log("step 2/10: authorize the public key on every node")
     authorize_key(cfg, all_keys, public_key)
 
-    common.log("step 3/8: install TiUP")
+    common.log("step 3/10: install TiUP")
     install_tiup(cfg)
 
-    common.log("step 4-5/8: write topology and install tidb-lab-services")
+    common.log("step 4-5/10: write topology and install tidb-lab-services")
     write_control_files(cfg)
 
-    common.log("step 6/8: tiup cluster check + deploy")
+    common.log("step 6/10: tiup cluster check + deploy")
     if display(cfg) is not None:
         print(f"Cluster {tiup_cluster_name(cfg)} is already deployed; skipping tiup cluster deploy. "
               "Use scale-out to add nodes.")
     else:
         tiup_check_and_deploy(cfg)
 
-    common.log("step 7/8: start services")
+    common.log("step 7/10: start PD, TiKV, TiFlash and TiDB")
+    start_core(cfg)
+
+    common.log("step 8/10: root password (before TiProxy accepts clients)")
+    set_root_password(cfg)
+
+    common.log("step 9/10: start all services")
     result = services(cfg, "start")
     _echo(result)
     _require_ok(result, "tidb-lab-services start", cfg["control_node"], f"see {LOG_DIR}")
 
-    common.log("step 8/8: verify")
+    common.log("step 10/10: verify")
     out = display(cfg)
     if out is None:
         raise common.LabError("cluster is not visible to tiup cluster display after deploy")
@@ -386,6 +411,7 @@ def cmd_deploy(cfg: dict, args: argparse.Namespace) -> int:
     rc = verify_replicas(cfg)
     if rc == 0:
         print("Deploy finished. SQL access: python3 scripts/lab.py tunnel")
+        print("Root password: python3 scripts/lab.py root-password")
     return rc
 
 
@@ -505,7 +531,7 @@ def cmd_tunnel(cfg: dict, args: argparse.Namespace) -> int:
         print(f"# Open {url} once the tunnel is ready.")
     else:
         print("# In another terminal:")
-        print(f"mysql --comments -h 127.0.0.1 -P {args.local_port} -u root")
+        print(f"mysql --comments -h 127.0.0.1 -P {args.local_port} -u root -p")
     return 0
 
 

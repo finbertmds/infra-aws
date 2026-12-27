@@ -23,6 +23,7 @@ module "platform" {
   tidb_private_dns_enabled   = var.tidb_private_dns_enabled
   tidb_cidr_blocks           = var.tidb_cidr_blocks
   tidb_ca_s3_uri             = var.tidb_ca_s3_uri
+  tidb_tls                   = var.tidb_tls
 
   glue_version      = var.glue_version
   dataset_overrides = var.dataset_overrides

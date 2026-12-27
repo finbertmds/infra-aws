@@ -1,8 +1,9 @@
 variable "tiproxy_nlb" {
-  description = "Public TiProxy endpoint. Keep allowed_ipv4_cidrs empty until TLS is ready; null disables the endpoint."
+  description = "Public TiProxy endpoint. Keep allowed_ipv4_cidrs empty until TLS is ready; null disables the endpoint. Set cloudflare_zone_name to manage the hostname CNAME on Cloudflare."
   type = object({
-    hostname           = string
-    allowed_ipv4_cidrs = optional(set(string), [])
+    hostname             = string
+    allowed_ipv4_cidrs   = optional(set(string), [])
+    cloudflare_zone_name = optional(string)
   })
   default = null
 
@@ -13,10 +14,19 @@ variable "tiproxy_nlb" {
     )
     error_message = "tiproxy_nlb requires a DNS hostname and valid IPv4 CIDR blocks."
   }
+
+  validation {
+    condition = try(var.tiproxy_nlb.cloudflare_zone_name, null) == null ? true : (
+      endswith(var.tiproxy_nlb.hostname, ".${var.tiproxy_nlb.cloudflare_zone_name}")
+    )
+    error_message = "tiproxy_nlb.hostname must be a subdomain of tiproxy_nlb.cloudflare_zone_name."
+  }
 }
 
 locals {
-  tiproxy_sql_port = local.database_ingress_ports["tiproxy-sql"][0]
+  tiproxy_sql_port    = local.database_ingress_ports["tiproxy-sql"][0]
+  tiproxy_dns_zone    = try(var.tiproxy_nlb.cloudflare_zone_name, null)
+  tiproxy_dns_enabled = local.tiproxy_dns_zone != null
 }
 
 resource "aws_security_group" "tiproxy_nlb" {
@@ -122,6 +132,25 @@ resource "aws_lb_listener" "tiproxy" {
     type             = "forward"
     target_group_arn = aws_lb_target_group.tiproxy[0].arn
   }
+}
+
+data "cloudflare_zone" "tiproxy" {
+  count = local.tiproxy_dns_enabled ? 1 : 0
+
+  filter = { name = local.tiproxy_dns_zone }
+}
+
+resource "cloudflare_dns_record" "tiproxy" {
+  count = local.tiproxy_dns_enabled ? 1 : 0
+
+  zone_id = data.cloudflare_zone.tiproxy[0].id
+  name    = var.tiproxy_nlb.hostname
+  type    = "CNAME"
+  content = aws_lb.tiproxy[0].dns_name
+  ttl     = 1
+  # DNS only: the Cloudflare HTTP proxy does not forward MySQL on port 6000.
+  proxied = false
+  comment = "Managed by Terraform: ${local.name} TiProxy"
 }
 
 output "tiproxy_endpoint" {

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from etl_framework.custom import load_plugin
 from etl_framework.exceptions import DataQualityError
 from etl_framework.glue_context import JobArgs
 from etl_framework.pipeline import IngestPipeline, RunContext
@@ -35,7 +36,9 @@ def _secret(db=None):
 
 def _statements(path: Path):
     text = re.sub(r"^\s*--.*$", "", path.read_text(encoding="utf-8"), flags=re.M)
-    return [s.strip() for s in text.split(";") if s.strip()]
+    # Split on ';' only outside quotes: column COMMENT strings may contain semicolons.
+    parts = re.findall(r"(?:'(?:[^'\\]|\\.|'')*'|[^';])+", text)
+    return [s.strip() for s in parts if s.strip()]
 
 
 @pytest.fixture(scope="module")
@@ -65,7 +68,9 @@ def _run(db, tmp_path, dataset, key, path, version="v1", **extra):
             "--S3_VERSION_ID", version, "--JOB_RUN_ID", f"it-{tmp_path.name}"]
     for k, v in extra.items():
         argv += [f"--{k.upper()}", v]
-    ctx = RunContext(cfg=cfg(dataset), args=JobArgs.from_argv(argv), s3=s3, db=db, hmac_key=TEST_HMAC_KEY)
+    c = cfg(dataset)
+    ctx = RunContext(cfg=c, args=JobArgs.from_argv(argv), s3=s3, db=db, hmac_key=TEST_HMAC_KEY,
+                     plugin=load_plugin(c.custom))
     return IngestPipeline(ctx, python_stager).run()
 
 
@@ -107,3 +112,4 @@ def test_customer_upsert_with_hashes(db, tmp_path):
     assert s.status == "SUCCESS" and s.error_rows == 5
     assert db.query_one("SELECT point_balance FROM customer_ri WHERE card_number='9000000000000001'")[0] == 999
     assert db.query_one("SELECT COUNT(*) FROM customer_ri WHERE email_hash LIKE '%@%'")[0] == 0
+    assert db.query_one("SELECT COUNT(*) FROM customer_ri WHERE phone_hash IS NOT NULL")[0] > 0

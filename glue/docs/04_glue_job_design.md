@@ -23,7 +23,7 @@ src/
 │   ├── pipeline.py                # runtime-independent orchestration
 │   ├── python_stager.py           # staging for Python Shell (streaming)
 │   ├── spark/partition.py         # executor functions (pure Python, unit tested)
-│   ├── spark/stager.py            # staging for Spark (textFile bytes, mapPartitions)
+│   ├── spark/stager.py            # staging for Spark (raw bytes, mapPartitions)
 │   ├── runner.py                  # bootstrap: args, config, secrets, CA, clients
 │   ├── logger.py                  # JSON logs, secret redaction
 │   ├── exceptions.py              # error codes ([CODE] prefix in messages)
@@ -95,6 +95,7 @@ Config được validate (`config.parse_config`) trong unit test/CI và ở đ�
 | `--SECRET_ID` | ✅ | Secret TiDB |
 | `--HMAC_SECRET_ID` | ✅ | Secret HMAC (`none` nếu không dùng) |
 | `--TIDB_CA_URI` | ✅ | CA PEM trên S3 (`none` = trust store) |
+| `--TIDB_TLS` | ✅ | Chỉ có khi `tidb_tls = false` (chỉ dev cho phép). Không có = bắt buộc TLS |
 | `--S3_KEY`, `--S3_VERSION_ID` | | Event: object version cần nạp |
 | `--TRIGGER` | | `event` / `schedule` / `manual` |
 | `--FORCE_RERUN` | | `true`: nạp lại version đã SUCCESS |

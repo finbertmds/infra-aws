@@ -10,8 +10,9 @@ account_id = "123456789012"
 # Tạo NLB cho TiProxy. Chứng chỉ được cài riêng trên TiProxy.
 # Bật roles.tiproxy trước. Giữ CIDR rỗng đến khi đã kiểm tra TLS.
 # tiproxy_nlb = {
-#   hostname           = "tidb.example.com"
-#   allowed_ipv4_cidrs = ["0.0.0.0/0"]
+#   hostname             = "tidb.example.com"
+#   cloudflare_zone_name = "example.com" # Tùy chọn: tự tạo CNAME, cần CLOUDFLARE_API_TOKEN.
+#   allowed_ipv4_cidrs   = ["0.0.0.0/0"]
 # }
 
 # Tùy chọn: region và tiền tố tên tài nguyên.

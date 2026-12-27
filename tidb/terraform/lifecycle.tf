@@ -42,19 +42,21 @@ locals {
   # Leave time for both monitoring roles in the sequential stop procedure.
   service_step_timeout_seconds = var.enable_monitoring ? floor(var.service_stop_timeout_seconds / 7) : max(30, floor(var.service_stop_timeout_seconds / 5))
 
-  ssm_arn_prefix          = "arn:aws:ssm:${var.region}:${var.account_id}"
-  session_parameter_arn   = "${local.ssm_arn_prefix}:parameter${local.session_parameter_name}"
-  lock_parameter_arn      = "${local.ssm_arn_prefix}:parameter${local.lock_parameter_name}"
-  run_shell_document_arn  = "arn:aws:ssm:${var.region}::document/AWS-RunShellScript"
-  port_forward_doc_arn    = "arn:aws:ssm:${var.region}::document/AWS-StartPortForwardingSession"
-  stop_definition_arns    = ["${local.ssm_arn_prefix}:automation-definition/${local.stop_document_name}:$DEFAULT", "${local.ssm_arn_prefix}:automation-definition/${local.stop_document_name}:*"]
-  schedule_arn_pattern    = "arn:aws:scheduler:${var.region}:${var.account_id}:schedule/${local.schedule_group_name}/${local.schedule_name_prefix}*"
-  cluster_instance_arns   = [for key in keys(local.nodes) : aws_instance.node[key].arn]
-  control_instance_arn    = aws_instance.node[local.control_node_key].arn
-  cluster_tag_condition   = { "aws:ResourceTag/${local.cluster_tag_key}" = local.name }
-  scheduler_target_arn    = "arn:aws:scheduler:::aws-sdk:ssm:startAutomationExecution"
-  stop_document_rendered  = templatefile("${path.module}/templates/stop-automation.yaml.tftpl", local.stop_document_vars)
-  stop_document_instances = [for key in sort(keys(local.nodes)) : aws_instance.node[key].id]
+  ssm_arn_prefix        = "arn:aws:ssm:${var.region}:${var.account_id}"
+  session_parameter_arn = "${local.ssm_arn_prefix}:parameter${local.session_parameter_name}"
+  lock_parameter_arn    = "${local.ssm_arn_prefix}:parameter${local.lock_parameter_name}"
+  # SecureString written by scripts/tidblab/credentials.py; never read by Terraform.
+  root_password_parameter_arn = "${local.ssm_arn_prefix}:parameter${local.lifecycle_parameter_prefix}/root-password"
+  run_shell_document_arn      = "arn:aws:ssm:${var.region}::document/AWS-RunShellScript"
+  port_forward_doc_arn        = "arn:aws:ssm:${var.region}::document/AWS-StartPortForwardingSession"
+  stop_definition_arns        = ["${local.ssm_arn_prefix}:automation-definition/${local.stop_document_name}:$DEFAULT", "${local.ssm_arn_prefix}:automation-definition/${local.stop_document_name}:*"]
+  schedule_arn_pattern        = "arn:aws:scheduler:${var.region}:${var.account_id}:schedule/${local.schedule_group_name}/${local.schedule_name_prefix}*"
+  cluster_instance_arns       = [for key in keys(local.nodes) : aws_instance.node[key].arn]
+  control_instance_arn        = aws_instance.node[local.control_node_key].arn
+  cluster_tag_condition       = { "aws:ResourceTag/${local.cluster_tag_key}" = local.name }
+  scheduler_target_arn        = "arn:aws:scheduler:::aws-sdk:ssm:startAutomationExecution"
+  stop_document_rendered      = templatefile("${path.module}/templates/stop-automation.yaml.tftpl", local.stop_document_vars)
+  stop_document_instances     = [for key in sort(keys(local.nodes)) : aws_instance.node[key].id]
 
   stop_document_vars = {
     automation_role_arn          = aws_iam_role.stop_automation.arn
@@ -286,6 +288,12 @@ locals {
         Effect   = "Allow"
         Action   = ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"]
         Resource = [local.session_parameter_arn, local.lock_parameter_arn]
+      },
+      {
+        Sid      = "RootPassword"
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter", "ssm:PutParameter"]
+        Resource = local.root_password_parameter_arn
       },
       {
         Sid    = "PortForwardToControlAndPDNodes"
